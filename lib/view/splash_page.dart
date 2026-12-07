@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:word_puzzle/view/welcome_screen.dart';
+import 'package:word_puzzle/view/terms_policy_screen.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
 import 'package:word_puzzle/widget/bg_container.dart';
 import 'package:word_puzzle/widget/floating_words_background.dart';
@@ -178,7 +179,15 @@ class _SplashPageState extends State<SplashPage>
         }
         DailyService().getDailyStatus();
       }
-      nextScreen = const GameSelectionScreen();
+      final termsAccepted = prefs.getBool('terms_accepted') ?? true;
+      final pendingPolicyType =
+          prefs.getString('terms_policy_type') ?? 'terms_conditions';
+      nextScreen = termsAccepted
+          ? const GameSelectionScreen()
+          : TermsAndPolicyScreen(
+              policyType: pendingPolicyType,
+              isRegistration: true,
+            );
     } else {
       nextScreen = const WelcomeScreen();
     }

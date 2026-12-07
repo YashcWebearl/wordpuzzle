@@ -97,7 +97,8 @@ class _FloatingWordsBackgroundState extends State<FloatingWordsBackground>
         ? _particles.take(widget.particleCount!).toList()
         : _particles;
 
-    return IgnorePointer(
+    return RepaintBoundary(
+      child: IgnorePointer(
       child: AnimatedBuilder(
         animation: _effectiveController,
         builder: (context, child) {
@@ -176,6 +177,7 @@ class _FloatingWordsBackgroundState extends State<FloatingWordsBackground>
           );
         },
       ),
+    ),
     );
   }
 }

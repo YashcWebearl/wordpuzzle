@@ -76,7 +76,8 @@ class _CrosswordNatureBackgroundState extends State<CrosswordNatureBackground>
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
+    return RepaintBoundary(
+      child: Stack(
       fit: StackFit.expand,
       children: [
         // 1. Lush Emerald Forest Base Gradient
@@ -152,6 +153,7 @@ class _CrosswordNatureBackgroundState extends State<CrosswordNatureBackground>
         // 5. Foreground Content
         if (widget.child != null) widget.child!,
       ],
+    ),
     );
   }
 }

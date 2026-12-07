@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:word_puzzle/registration_page.dart';
 import 'package:word_puzzle/view/game_selection_screen.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
+import 'package:word_puzzle/widget/checkinternet.dart';
 import 'package:word_puzzle/widget/floating_words_background.dart';
 
 import '../Widget/base_url.dart';
@@ -119,6 +120,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('auth_token', token);
+        await prefs.setBool('terms_accepted', true);
+        await prefs.remove('terms_policy_type');
         await prefs.setString('email', email.trim().toLowerCase());
         if (userId != null && userId.isNotEmpty) {
           await prefs.setString('user_id', userId);
@@ -216,6 +219,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('auth_token', token);
+        await prefs.setBool('terms_accepted', true);
+        await prefs.remove('terms_policy_type');
         await prefs.setString('email', email.trim().toLowerCase());
         if (userId.isNotEmpty) {
           await prefs.setString('user_id', userId);
@@ -491,7 +496,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         glowColor: const Color(0xFF00E5FF),
                                         textColor: const Color(0xFF021B2D),
                                         iconColor: const Color(0xFF021B2D),
-                                        onPressed: _handleEmailSignIn,
+                                        onPressed: () => checkInternetAndProceed(context, _handleEmailSignIn),
                                       ),
 
                                       const SizedBox(height: 22),
@@ -545,7 +550,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         shadowColor: const Color(0xFF90A4AE),
                                         glowColor: Colors.white,
                                         isLoading: googleLoading,
-                                        onPressed: googleLoading ? null : _handleGoogleSignIn,
+                                        onPressed: googleLoading ? null : () => checkInternetAndProceed(context, _handleGoogleSignIn),
                                         child: Row(
                                           mainAxisAlignment:
                                               MainAxisAlignment.center,
@@ -557,7 +562,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                             ),
                                             const SizedBox(width: 12),
                                             const Text(
-                                              'Sign In with Google',
+                                              'Login with Google',
                                               style: TextStyle(
                                                 color: Color(0xFF263238),
                                                 fontSize: 15,

@@ -193,13 +193,40 @@ class _PersonalAdScreenState extends State<PersonalAdScreen> {
                   ),
                 ),
 
-              // 3. Skip countdown badge OR Close / Cancel button at Top Right
+              // 3. Advertisement label (left) & Skip/Close button (right) in same row
               if (!_isLoading && _adData != null)
                 Positioned(
                   top: 16,
+                  left: 16,
                   right: 16,
                   child: SafeArea(
-                    child: _canCancel
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.35),
+                              width: 1,
+                            ),
+                          ),
+                          child: Text(
+                            "Advertisement",
+                            style: GoogleFonts.dynaPuff(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                        _canCancel
                         ? GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: _onCancel,
@@ -264,6 +291,8 @@ class _PersonalAdScreenState extends State<PersonalAdScreen> {
                               ],
                             ),
                           ),
+                      ],
+                    ),
                   ),
                 ),
             ],

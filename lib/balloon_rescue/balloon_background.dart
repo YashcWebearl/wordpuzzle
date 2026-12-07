@@ -79,7 +79,8 @@ class _BalloonSkyBackgroundState extends State<BalloonSkyBackground>
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
+    return RepaintBoundary(
+      child: Stack(
       fit: StackFit.expand,
       children: [
         // 1. Deep Warm Golden Amber Radial Gradient Backdrop
@@ -152,6 +153,7 @@ class _BalloonSkyBackgroundState extends State<BalloonSkyBackground>
         // 4. Foreground Child
         if (widget.child != null) widget.child!,
       ],
+    ),
     );
   }
 }

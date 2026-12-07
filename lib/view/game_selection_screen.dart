@@ -775,7 +775,9 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                               TopTaskSnackBar.reset();
 
                               if (context.mounted) {
-                                Provider.of<CoinProvider>(context, listen: false).reset();
+                                Provider.of<CoinProvider>(context,
+                                        listen: false)
+                                    .reset();
                                 Navigator.pushAndRemoveUntil(
                                   context,
                                   MaterialPageRoute(
@@ -1256,7 +1258,8 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                     ),
                     child: const Center(
                       child: Icon(
-                        Icons.sports_esports_rounded,
+                        //Icons.sports_esports_rounded,
+                        Icons.person_rounded,
                         color: Colors.white,
                         size: 22,
                       ),
@@ -1334,7 +1337,8 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                             border: Border.all(color: Colors.white, width: 2.2),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF00E5FF).withValues(alpha: 0.4),
+                                color: const Color(0xFF00E5FF)
+                                    .withValues(alpha: 0.4),
                                 blurRadius: 18,
                                 spreadRadius: 2,
                               ),
@@ -1395,7 +1399,8 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                   ),
 
                   const SizedBox(height: 20),
-                  Divider(color: Colors.white.withValues(alpha: 0.12), height: 1),
+                  Divider(
+                      color: Colors.white.withValues(alpha: 0.12), height: 1),
                   const SizedBox(height: 12),
 
                   // Settings Section Heading
@@ -1445,7 +1450,8 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
 
                         const SizedBox(height: 10),
                         Divider(
-                            color: Colors.white.withValues(alpha: 0.12), height: 1),
+                            color: Colors.white.withValues(alpha: 0.12),
+                            height: 1),
                         const SizedBox(height: 10),
 
                         // Logout Tile
@@ -1657,7 +1663,8 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                       boxShadow: isSelected
                           ? [
                               BoxShadow(
-                                color: game.primaryColor.withValues(alpha: 0.35),
+                                color:
+                                    game.primaryColor.withValues(alpha: 0.35),
                                 blurRadius: 8,
                               ),
                             ]
@@ -1714,7 +1721,9 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
           duration: const Duration(milliseconds: 250),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: _buildGameCard(game, isSelected, index),
+            child: RepaintBoundary(
+              child: _buildGameCard(game, isSelected, index),
+            ),
           ),
         );
       },
@@ -1746,7 +1755,8 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
             ),
             boxShadow: [
               BoxShadow(
-                color: game.primaryColor.withValues(alpha: isSelected ? 0.35 : 0.15),
+                color: game.primaryColor
+                    .withValues(alpha: isSelected ? 0.35 : 0.15),
                 blurRadius: isSelected ? 24 : 12,
                 spreadRadius: isSelected ? 1 : 0,
               ),
@@ -1957,8 +1967,8 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(18),
-        border:
-            Border.all(color: game.primaryColor.withValues(alpha: 0.6), width: 1.6),
+        border: Border.all(
+            color: game.primaryColor.withValues(alpha: 0.6), width: 1.6),
       ),
       child: Center(
         child: Column(
@@ -2977,12 +2987,14 @@ class _ArcheryTargetPainter extends CustomPainter {
       canvas.drawCircle(
         tipPos,
         2.2,
-        Paint()..color = const Color(0xFF263238).withValues(alpha: arrowOpacity),
+        Paint()
+          ..color = const Color(0xFF263238).withValues(alpha: arrowOpacity),
       );
       canvas.drawCircle(
         tipPos,
         1.2,
-        Paint()..color = const Color(0xFFB0BEC5).withValues(alpha: arrowOpacity),
+        Paint()
+          ..color = const Color(0xFFB0BEC5).withValues(alpha: arrowOpacity),
       );
 
       _drawFeatherFletching(canvas, tailPos, currentAngle, arrowOpacity);

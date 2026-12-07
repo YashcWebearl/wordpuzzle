@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:word_puzzle/view/terms_policy_screen.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
 import 'package:word_puzzle/widget/bg_container.dart';
+import 'package:word_puzzle/widget/checkinternet.dart';
 import 'package:word_puzzle/widget/coin_service.dart';
 import 'package:word_puzzle/widget/floating_words_background.dart';
 import 'package:word_puzzle/widget/get_level.dart';
@@ -60,77 +61,24 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       await _googleSignIn.signOut();
       final account = await _googleSignIn.signIn();
       if (account != null) {
-        final email = account.email;
-
-        final uri = Uri.parse('$LURL/api/user/google');
-        final response = await http.post(
-          uri,
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: jsonEncode({
-            'registeredID': account.id,
-            'email': email,
-            'gameName': "Wordix",
-            'userName': account.displayName ?? 'User',
-            'photo': account.photoUrl ?? '',
-          }),
-        );
-        print('Status register page: ${response.statusCode} | Body: ${response.body}');
-        if (response.statusCode == 200 || response.statusCode == 201) {
-          final jsonResponse = jsonDecode(response.body);
-          final token = jsonResponse['token'];
-          String? userId;
-          if (jsonResponse['user'] != null) {
-            userId = jsonResponse['user']['_id']?.toString() ??
-                jsonResponse['user']['registeredID']?.toString();
-          } else if (jsonResponse['userId'] != null) {
-            userId = jsonResponse['userId'].toString();
-          }
-          userId ??= account.id;
-
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('auth_token', token);
-          await prefs.setString('email', email.trim().toLowerCase());
-          if (userId.isNotEmpty) {
-            await prefs.setString('user_id', userId);
-          }
-
-          int? loginCoins;
-          if (jsonResponse['user'] != null && jsonResponse['user']['coins'] != null) {
-            loginCoins = (jsonResponse['user']['coins'] as num?)?.toInt();
-          } else if (jsonResponse['coins'] != null) {
-            loginCoins = (jsonResponse['coins'] as num?)?.toInt();
-          }
-
-          if (mounted) {
-            final coinProvider =
-                Provider.of<CoinProvider>(context, listen: false);
-            final int initialCoins = (loginCoins != null && loginCoins > 0) ? loginCoins : 0;
-            await coinProvider.setCoins(initialCoins);
-          }
-
-          // 🚀 Instant Navigation: New user has 0 coins / initial state, so navigate to Terms screen immediately
-          // without waiting for heavy background fetch calls!
-          if (mounted) {
-            Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(
-                  builder: (context) => const TermsAndPolicyScreen(
-                        policyType: 'terms_conditions',
-                        isRegistration: true,
-                      )),
-              (Route<dynamic> route) => false,
-            );
-          }
-        } else if (response.statusCode == 409) {
-          final errorMessage = jsonDecode(response.body)['message'] ??
-              'User already registered. Please login.';
-          Fluttertoast.showToast(msg: errorMessage);
-        } else {
-          print('API error: ${response.statusCode}, ${response.body}');
-          Fluttertoast.showToast(
-              msg: "Registration failed (${response.statusCode}). Please try again.");
+        if (mounted) {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(
+              builder: (context) => TermsAndPolicyScreen(
+                policyType: 'terms_conditions',
+                isRegistration: true,
+                pendingRegistration: {
+                  'registeredID': account.id,
+                  'email': account.email,
+                  'gameName': "Wordix",
+                  'userName': account.displayName ?? 'User',
+                  'photo': account.photoUrl ?? '',
+                },
+              ),
+            ),
+            (Route<dynamic> route) => false,
+          );
         }
       }
     } on PlatformException catch (e) {
@@ -194,6 +142,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         }
 
         if (mounted) {
+          await prefs.setBool('terms_accepted', false);
+          await prefs.setString('terms_policy_type', 'terms_conditions');
           Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(
@@ -214,6 +164,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
             'user_id', emailController.text.trim().toLowerCase());
 
         if (mounted) {
+          await prefs.setBool('terms_accepted', false);
+          await prefs.setString('terms_policy_type', 'terms_conditions');
           Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(
@@ -465,7 +417,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                                         glowColor: const Color(0xFF00E676),
                                         textColor: const Color(0xFF041C2C),
                                         iconColor: const Color(0xFF041C2C),
-                                        onPressed: _handleCustomRegister,
+                                        onPressed: () => checkInternetAndProceed(context, _handleCustomRegister),
                                       ),
 
                                       const SizedBox(height: 20),
@@ -519,7 +471,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                                         shadowColor: const Color(0xFF90A4AE),
                                         glowColor: Colors.white,
                                         isLoading: _isLoading,
-                                        onPressed: _isLoading ? null : _handleSignUp,
+                                        onPressed: _isLoading ? null : () => checkInternetAndProceed(context, _handleSignUp),
                                         child: Row(
                                           mainAxisAlignment:
                                               MainAxisAlignment.center,

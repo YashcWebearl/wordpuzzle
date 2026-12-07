@@ -79,7 +79,8 @@ class _ScrambleCosmicBackgroundState extends State<ScrambleCosmicBackground>
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
+    return RepaintBoundary(
+      child: Stack(
       fit: StackFit.expand,
       children: [
         // 1. Deep Cosmic Radial Gradient Backdrop
@@ -115,6 +116,7 @@ class _ScrambleCosmicBackgroundState extends State<ScrambleCosmicBackground>
         // 3. Child Screen Content
         if (widget.child != null) widget.child!,
       ],
+    ),
     );
   }
 }

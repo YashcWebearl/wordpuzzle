@@ -12,6 +12,7 @@ import 'package:word_puzzle/balloon_rescue/balloon_home.dart';
 import 'package:word_puzzle/services/daily_service.dart';
 import 'package:word_puzzle/view/ad_show.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
+import 'package:word_puzzle/widget/checkinternet.dart';
 import 'package:word_puzzle/widget/coin_service.dart';
 import 'package:word_puzzle/widget/sound.dart';
 import 'package:word_puzzle/widget/floating_words_background.dart';
@@ -633,7 +634,9 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
   void _claimStreakReward() async {
     if (_isTodayClaimed || _isClaimingStreak || _isRewardDialogActive) return;
 
-    // Synchronously lock immediately so rapid double clicks do nothing
+    await checkInternetAndProceed(context, () async {
+      if (_isTodayClaimed || _isClaimingStreak || _isRewardDialogActive) return;
+      // Synchronously lock immediately so rapid double clicks do nothing
     setState(() {
       _isClaimingStreak = true;
       _isRewardDialogActive = true;
@@ -694,6 +697,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         });
       }
     }
+    });
   }
 
   void _claimTask(int index) async {
@@ -705,7 +709,9 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       return;
     }
 
-    // 🛡️ Synchronously lock this specific task AND lock all claims immediately
+    await checkInternetAndProceed(context, () async {
+      if (_isRewardDialogActive || _claimingTaskId != null) return;
+      // 🛡️ Synchronously lock this specific task AND lock all claims immediately
     // Keep task['isClaimed'] false until server responds so the button displays the circular loading spinner!
     setState(() {
       _claimingTaskId = taskKey;
@@ -768,6 +774,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         });
       }
     }
+    });
   }
 
   void _handleTaskNavigation(Map<String, dynamic> task) {
@@ -878,26 +885,30 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
   }
 
   void _handleWatchAdForTask(Map<String, dynamic> task) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AdPlaybackPage(
-          isRewardAd: true,
-          updateWatchAdTask: true,
-          onAdComplete: () async {
-            if (!mounted) return;
-            _loadData();
-            AudioHelper().playMoneySound();
-          },
+    checkInternetAndProceed(context, () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AdPlaybackPage(
+            isRewardAd: true,
+            updateWatchAdTask: true,
+            onAdComplete: () async {
+              if (!mounted) return;
+              _loadData();
+              AudioHelper().playMoneySound();
+            },
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   void _spinWheel({required String buttonType}) async {
     if (_isBusy) return;
 
-    if (buttonType == 'coin') {
+    await checkInternetAndProceed(context, () async {
+      if (_isBusy) return;
+      if (buttonType == 'coin') {
       final coinProvider = Provider.of<CoinProvider>(context, listen: false);
       if (coinProvider.coins < 100) {
         AudioHelper().playButtonSound();
@@ -944,6 +955,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     }
 
     _executeWheelSpin('free');
+    });
   }
 
   void _executeWheelSpin(String buttonType) async {
