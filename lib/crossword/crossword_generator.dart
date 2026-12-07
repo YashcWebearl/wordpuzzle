@@ -1,4 +1,7 @@
 import 'dart:math' as math;
+import 'package:flutter/material.dart';
+
+import '../services/game_words_service.dart';
 
 /// Single word placement on the crossword board
 class CrosswordWordPlacement {
@@ -65,91 +68,298 @@ class CrosswordLevelGenerator {
 
   // Tier 1: 3-4 letters, beginner
   static final List<Map<String, dynamic>> _tier1 = [
-    {"letters": ["C", "A", "T"], "words": ["CAT", "ACT"]},
-    {"letters": ["D", "O", "G"], "words": ["DOG", "GOD"]},
-    {"letters": ["S", "U", "N"], "words": ["SUN", "US"]},
-    {"letters": ["T", "O", "P"], "words": ["TOP", "POT"]},
-    {"letters": ["C", "A", "R", "T"], "words": ["CART", "CAT", "ART"]},
+    {
+      "letters": ["C", "A", "T"],
+      "words": ["CAT", "ACT"]
+    },
+    {
+      "letters": ["D", "O", "G"],
+      "words": ["DOG", "GOD"]
+    },
+    {
+      "letters": ["S", "U", "N"],
+      "words": ["SUN", "US"]
+    },
+    {
+      "letters": ["T", "O", "P"],
+      "words": ["TOP", "POT"]
+    },
+    {
+      "letters": ["C", "A", "R", "T"],
+      "words": ["CART", "CAT", "ART"]
+    },
   ];
 
   // Tier 2: 4-5 letters, intermediate
   static final List<Map<String, dynamic>> _tier2 = [
-    {"letters": ["P", "O", "S", "T"], "words": ["POST", "SPOT", "TOP"]},
-    {"letters": ["B", "R", "E", "A", "D"], "words": ["BREAD", "BEAR", "READ", "DEAR"]},
-    {"letters": ["T", "A", "M", "E", "D"], "words": ["TAMED", "MEAT", "TEAM", "DATE"]},
-    {"letters": ["S", "T", "A", "R"], "words": ["STAR", "RATS", "ART"]},
-    {"letters": ["B", "I", "R", "D"], "words": ["BIRD", "RIB", "BID"]},
-    {"letters": ["W", "I", "N", "D"], "words": ["WIND", "WIN", "IN"]},
-    {"letters": ["P", "L", "A", "N", "E"], "words": ["PLANE", "PANEL", "LANE", "LEAN"]},
-    {"letters": ["D", "A", "N", "C", "E"], "words": ["DANCE", "CANE", "DEAN", "ACNE"]},
-    {"letters": ["T", "R", "A", "I", "N"], "words": ["TRAIN", "RAIN", "RANT", "ANTI"]},
-    {"letters": ["S", "M", "I", "L", "E"], "words": ["SMILE", "MILE", "LIME", "SLIM"]},
+    {
+      "letters": ["P", "O", "S", "T"],
+      "words": ["POST", "SPOT", "TOP"]
+    },
+    {
+      "letters": ["B", "R", "E", "A", "D"],
+      "words": ["BREAD", "BEAR", "READ", "DEAR"]
+    },
+    {
+      "letters": ["T", "A", "M", "E", "D"],
+      "words": ["TAMED", "MEAT", "TEAM", "DATE"]
+    },
+    {
+      "letters": ["S", "T", "A", "R"],
+      "words": ["STAR", "RATS", "ART"]
+    },
+    {
+      "letters": ["B", "I", "R", "D"],
+      "words": ["BIRD", "RIB", "BID"]
+    },
+    {
+      "letters": ["W", "I", "N", "D"],
+      "words": ["WIND", "WIN", "IN"]
+    },
+    {
+      "letters": ["P", "L", "A", "N", "E"],
+      "words": ["PLANE", "PANEL", "LANE", "LEAN"]
+    },
+    {
+      "letters": ["D", "A", "N", "C", "E"],
+      "words": ["DANCE", "CANE", "DEAN", "ACNE"]
+    },
+    {
+      "letters": ["T", "R", "A", "I", "N"],
+      "words": ["TRAIN", "RAIN", "RANT", "ANTI"]
+    },
+    {
+      "letters": ["S", "M", "I", "L", "E"],
+      "words": ["SMILE", "MILE", "LIME", "SLIM"]
+    },
   ];
 
   // Tier 3: 5 letters, advanced
   static final List<Map<String, dynamic>> _tier3 = [
-    {"letters": ["S", "W", "E", "E", "T"], "words": ["SWEET", "WEST", "STEW", "TEES"]},
-    {"letters": ["S", "T", "O", "N", "E"], "words": ["STONE", "TONE", "NOTE", "NOSE"]},
-    {"letters": ["H", "E", "A", "R", "T"], "words": ["HEART", "HEAR", "HEAT", "HATE"]},
-    {"letters": ["E", "A", "R", "T", "H"], "words": ["EARTH", "HEAR", "HEAT", "RATE"]},
-    {"letters": ["C", "L", "O", "U", "D"], "words": ["CLOUD", "COLD", "LOUD"]},
-    {"letters": ["B", "R", "A", "V", "E"], "words": ["BRAVE", "BEAR", "BARE", "VERB"]},
-    {"letters": ["D", "R", "E", "A", "M"], "words": ["DREAM", "READ", "DARE", "MADE"]},
-    {"letters": ["T", "I", "G", "E", "R"], "words": ["TIGER", "TIRE", "GRIT", "RITE"]},
-    {"letters": ["W", "A", "T", "E", "R"], "words": ["WATER", "WEAR", "TEAR", "RATE"]},
-    {"letters": ["F", "R", "U", "I", "T"], "words": ["FRUIT", "TURF", "RIFT"]},
-    {"letters": ["C", "H", "A", "I", "R"], "words": ["CHAIR", "RICH", "ARCH", "HAIR"]},
-    {"letters": ["P", "L", "A", "N", "T"], "words": ["PLANT", "PLAN", "PLAT", "PANT"]},
-    {"letters": ["S", "M", "A", "R", "T"], "words": ["SMART", "STAR", "TRAM", "MARS"]},
-    {"letters": ["S", "H", "A", "R", "P"], "words": ["SHARP", "HARP", "RASH", "SPAR"]},
-    {"letters": ["C", "A", "N", "D", "Y"], "words": ["CANDY", "AND", "DAY", "ANY"]},
-    {"letters": ["G", "R", "E", "E", "T"], "words": ["GREET", "TREE", "GET", "TEE"]},
-    {"letters": ["B", "L", "A", "C", "K"], "words": ["BLACK", "BACK", "LACK", "CALK"]},
-    {"letters": ["W", "H", "I", "T", "E"], "words": ["WHITE", "WITH", "WITE", "HITE"]},
-    {"letters": ["S", "T", "O", "R", "M"], "words": ["STORM", "MORT", "ROST", "MOST"]},
-    {"letters": ["F", "L", "A", "M", "E"], "words": ["FLAME", "MEAL", "LAME", "MALE"]},
+    {
+      "letters": ["S", "W", "E", "E", "T"],
+      "words": ["SWEET", "WEST", "STEW", "TEES"]
+    },
+    {
+      "letters": ["S", "T", "O", "N", "E"],
+      "words": ["STONE", "TONE", "NOTE", "NOSE"]
+    },
+    {
+      "letters": ["H", "E", "A", "R", "T"],
+      "words": ["HEART", "HEAR", "HEAT", "HATE"]
+    },
+    {
+      "letters": ["E", "A", "R", "T", "H"],
+      "words": ["EARTH", "HEAR", "HEAT", "RATE"]
+    },
+    {
+      "letters": ["C", "L", "O", "U", "D"],
+      "words": ["CLOUD", "COLD", "LOUD"]
+    },
+    {
+      "letters": ["B", "R", "A", "V", "E"],
+      "words": ["BRAVE", "BEAR", "BARE", "VERB"]
+    },
+    {
+      "letters": ["D", "R", "E", "A", "M"],
+      "words": ["DREAM", "READ", "DARE", "MADE"]
+    },
+    {
+      "letters": ["T", "I", "G", "E", "R"],
+      "words": ["TIGER", "TIRE", "GRIT", "RITE"]
+    },
+    {
+      "letters": ["W", "A", "T", "E", "R"],
+      "words": ["WATER", "WEAR", "TEAR", "RATE"]
+    },
+    {
+      "letters": ["F", "R", "U", "I", "T"],
+      "words": ["FRUIT", "TURF", "RIFT"]
+    },
+    {
+      "letters": ["C", "H", "A", "I", "R"],
+      "words": ["CHAIR", "RICH", "ARCH", "HAIR"]
+    },
+    {
+      "letters": ["P", "L", "A", "N", "T"],
+      "words": ["PLANT", "PLAN", "PLAT", "PANT"]
+    },
+    {
+      "letters": ["S", "M", "A", "R", "T"],
+      "words": ["SMART", "STAR", "TRAM", "MARS"]
+    },
+    {
+      "letters": ["S", "H", "A", "R", "P"],
+      "words": ["SHARP", "HARP", "RASH", "SPAR"]
+    },
+    {
+      "letters": ["C", "A", "N", "D", "Y"],
+      "words": ["CANDY", "AND", "DAY", "ANY"]
+    },
+    {
+      "letters": ["G", "R", "E", "E", "T"],
+      "words": ["GREET", "TREE", "GET", "TEE"]
+    },
+    {
+      "letters": ["B", "L", "A", "C", "K"],
+      "words": ["BLACK", "BACK", "LACK", "CALK"]
+    },
+    {
+      "letters": ["W", "H", "I", "T", "E"],
+      "words": ["WHITE", "WITH", "WITE", "HITE"]
+    },
+    {
+      "letters": ["S", "T", "O", "R", "M"],
+      "words": ["STORM", "MORT", "ROST", "MOST"]
+    },
+    {
+      "letters": ["F", "L", "A", "M", "E"],
+      "words": ["FLAME", "MEAL", "LAME", "MALE"]
+    },
   ];
 
   // Tier 4: 5-6 letters, master
   static final List<Map<String, dynamic>> _tier4 = [
-    {"letters": ["P", "L", "A", "N", "E", "T"], "words": ["PLANET", "PLANT", "PLANE", "LEAN", "NEAT"]},
-    {"letters": ["C", "A", "S", "T", "L", "E"], "words": ["CASTLE", "SCALE", "TALES", "LATE", "EAST"]},
-    {"letters": ["B", "R", "I", "D", "G", "E"], "words": ["BRIDGE", "BIRD", "RIDE", "GRID", "DIRE"]},
-    {"letters": ["G", "A", "R", "D", "E", "N"], "words": ["GARDEN", "DANGER", "READ", "DEAR", "NEAR"]},
-    {"letters": ["F", "L", "O", "W", "E", "R"], "words": ["FLOWER", "FLOW", "WOLF", "LORE", "FORE"]},
-    {"letters": ["S", "P", "R", "I", "N", "G"], "words": ["SPRING", "RING", "SING", "SPIN", "PING"]},
-    {"letters": ["F", "O", "R", "E", "S", "T"], "words": ["FOREST", "REST", "FORT", "ROSE", "SORT"]},
-    {"letters": ["S", "I", "L", "V", "E", "R"], "words": ["SILVER", "LIVER", "LIVE", "VEIL", "VILE"]},
-    {"letters": ["W", "O", "N", "D", "E", "R"], "words": ["WONDER", "DOWN", "WORD", "DREW", "WORE"]},
-    {"letters": ["O", "R", "A", "N", "G", "E"], "words": ["ORANGE", "RANGE", "ANGER", "GEAR", "NEAR"]},
-    {"letters": ["M", "A", "S", "T", "E", "R"], "words": ["MASTER", "STREAM", "SMART", "STARE", "TEAMS"]},
-    {"letters": ["F", "R", "I", "E", "N", "D"], "words": ["FRIEND", "FIND", "RIDE", "DIRE", "FINE"]},
-    {"letters": ["W", "I", "N", "T", "E", "R"], "words": ["WINTER", "WRITE", "TIRE", "RENT", "WENT"]},
-    {"letters": ["D", "O", "C", "T", "O", "R"], "words": ["DOCTOR", "ROOT", "DOOR", "CORD", "ROD"]},
-    {"letters": ["B", "U", "T", "T", "E", "R"], "words": ["BUTTER", "TRUE", "TUBE", "BRUTE", "RUT"]},
-    {"letters": ["M", "O", "N", "K", "E", "Y"], "words": ["MONKEY", "MONK", "OMEN", "YOKE", "KEY"]},
-    {"letters": ["C", "A", "N", "D", "L", "E"], "words": ["CANDLE", "LANE", "LEAN", "CLAN", "LACE"]},
-    {"letters": ["P", "E", "N", "C", "I", "L"], "words": ["PENCIL", "LINE", "NICE", "PINE", "LIP"]},
-    {"letters": ["R", "A", "B", "B", "I", "T"], "words": ["RABBIT", "BAIT", "BRAT", "BIT", "BAT"]},
-    {"letters": ["F", "A", "M", "I", "L", "Y"], "words": ["FAMILY", "MAIL", "FAIL", "LIMA", "FLAY"]},
-    {"letters": ["J", "U", "N", "G", "L", "E"], "words": ["JUNGLE", "GLUE", "LUNG", "GEL", "GUN"]},
-    {"letters": ["P", "A", "L", "A", "C", "E"], "words": ["PALACE", "PACE", "CAPE", "LACE", "PALE"]},
-    {"letters": ["S", "I", "M", "P", "L", "E"], "words": ["SIMPLE", "SLIM", "MILE", "LIME", "LIP"]},
-    {"letters": ["B", "E", "A", "U", "T", "Y"], "words": ["BEAUTY", "BEAT", "TUBE", "BATE", "BETA"]},
+    {
+      "letters": ["P", "L", "A", "N", "E", "T"],
+      "words": ["PLANET", "PLANT", "PLANE", "LEAN", "NEAT"]
+    },
+    {
+      "letters": ["C", "A", "S", "T", "L", "E"],
+      "words": ["CASTLE", "SCALE", "TALES", "LATE", "EAST"]
+    },
+    {
+      "letters": ["B", "R", "I", "D", "G", "E"],
+      "words": ["BRIDGE", "BIRD", "RIDE", "GRID", "DIRE"]
+    },
+    {
+      "letters": ["G", "A", "R", "D", "E", "N"],
+      "words": ["GARDEN", "DANGER", "READ", "DEAR", "NEAR"]
+    },
+    {
+      "letters": ["F", "L", "O", "W", "E", "R"],
+      "words": ["FLOWER", "FLOW", "WOLF", "LORE", "FORE"]
+    },
+    {
+      "letters": ["S", "P", "R", "I", "N", "G"],
+      "words": ["SPRING", "RING", "SING", "SPIN", "PING"]
+    },
+    {
+      "letters": ["F", "O", "R", "E", "S", "T"],
+      "words": ["FOREST", "REST", "FORT", "ROSE", "SORT"]
+    },
+    {
+      "letters": ["S", "I", "L", "V", "E", "R"],
+      "words": ["SILVER", "LIVER", "LIVE", "VEIL", "VILE"]
+    },
+    {
+      "letters": ["W", "O", "N", "D", "E", "R"],
+      "words": ["WONDER", "DOWN", "WORD", "DREW", "WORE"]
+    },
+    {
+      "letters": ["O", "R", "A", "N", "G", "E"],
+      "words": ["ORANGE", "RANGE", "ANGER", "GEAR", "NEAR"]
+    },
+    {
+      "letters": ["M", "A", "S", "T", "E", "R"],
+      "words": ["MASTER", "STREAM", "SMART", "STARE", "TEAMS"]
+    },
+    {
+      "letters": ["F", "R", "I", "E", "N", "D"],
+      "words": ["FRIEND", "FIND", "RIDE", "DIRE", "FINE"]
+    },
+    {
+      "letters": ["W", "I", "N", "T", "E", "R"],
+      "words": ["WINTER", "WRITE", "TIRE", "RENT", "WENT"]
+    },
+    {
+      "letters": ["D", "O", "C", "T", "O", "R"],
+      "words": ["DOCTOR", "ROOT", "DOOR", "CORD", "ROD"]
+    },
+    {
+      "letters": ["B", "U", "T", "T", "E", "R"],
+      "words": ["BUTTER", "TRUE", "TUBE", "BRUTE", "RUT"]
+    },
+    {
+      "letters": ["M", "O", "N", "K", "E", "Y"],
+      "words": ["MONKEY", "MONK", "OMEN", "YOKE", "KEY"]
+    },
+    {
+      "letters": ["C", "A", "N", "D", "L", "E"],
+      "words": ["CANDLE", "LANE", "LEAN", "CLAN", "LACE"]
+    },
+    {
+      "letters": ["P", "E", "N", "C", "I", "L"],
+      "words": ["PENCIL", "LINE", "NICE", "PINE", "LIP"]
+    },
+    {
+      "letters": ["R", "A", "B", "B", "I", "T"],
+      "words": ["RABBIT", "BAIT", "BRAT", "BIT", "BAT"]
+    },
+    {
+      "letters": ["F", "A", "M", "I", "L", "Y"],
+      "words": ["FAMILY", "MAIL", "FAIL", "LIMA", "FLAY"]
+    },
+    {
+      "letters": ["J", "U", "N", "G", "L", "E"],
+      "words": ["JUNGLE", "GLUE", "LUNG", "GEL", "GUN"]
+    },
+    {
+      "letters": ["P", "A", "L", "A", "C", "E"],
+      "words": ["PALACE", "PACE", "CAPE", "LACE", "PALE"]
+    },
+    {
+      "letters": ["S", "I", "M", "P", "L", "E"],
+      "words": ["SIMPLE", "SLIM", "MILE", "LIME", "LIP"]
+    },
+    {
+      "letters": ["B", "E", "A", "U", "T", "Y"],
+      "words": ["BEAUTY", "BEAT", "TUBE", "BATE", "BETA"]
+    },
   ];
 
   // Tier 5: 6-7 letters, grand master
   static final List<Map<String, dynamic>> _tier5 = [
-    {"letters": ["P", "U", "P", "P", "I", "E", "S"], "words": ["PUPPIES", "PIPES", "PIPE", "PUP", "PIE"]},
-    {"letters": ["V", "I", "C", "T", "O", "R", "Y"], "words": ["VICTORY", "CITY", "CRY", "RIOT", "TRIO"]},
-    {"letters": ["D", "I", "A", "M", "O", "N", "D"], "words": ["DIAMOND", "MIND", "MAIN", "DAMN", "MAID"]},
-    {"letters": ["F", "A", "N", "T", "A", "S", "Y"], "words": ["FANTASY", "FAST", "STAY", "NAYS", "FANS"]},
-    {"letters": ["S", "O", "L", "D", "I", "E", "R"], "words": ["SOLDIER", "IDLE", "SOLE", "RODE", "SOIL"]},
-    {"letters": ["C", "A", "P", "T", "A", "I", "N"], "words": ["CAPTAIN", "PAIN", "PINT", "ANTI", "CAIN"]},
-    {"letters": ["H", "A", "R", "M", "O", "N", "Y"], "words": ["HARMONY", "HORN", "MARY", "ROAN", "HARM"]},
-    {"letters": ["C", "O", "U", "N", "T", "R", "Y"], "words": ["COUNTRY", "COUNT", "COURT", "CORN", "TROY"]},
-    {"letters": ["P", "E", "R", "F", "E", "C", "T"], "words": ["PERFECT", "CREPT", "FRET", "PEER", "TREE"]},
-    {"letters": ["B", "A", "L", "L", "O", "O", "N"], "words": ["BALLOON", "BALL", "BOON", "LOAN", "NOLL"]},
+    {
+      "letters": ["P", "U", "P", "P", "I", "E", "S"],
+      "words": ["PUPPIES", "PIPES", "PIPE", "PUP", "PIE"]
+    },
+    {
+      "letters": ["V", "I", "C", "T", "O", "R", "Y"],
+      "words": ["VICTORY", "CITY", "CRY", "RIOT", "TRIO"]
+    },
+    {
+      "letters": ["D", "I", "A", "M", "O", "N", "D"],
+      "words": ["DIAMOND", "MIND", "MAIN", "DAMN", "MAID"]
+    },
+    {
+      "letters": ["F", "A", "N", "T", "A", "S", "Y"],
+      "words": ["FANTASY", "FAST", "STAY", "NAYS", "FANS"]
+    },
+    {
+      "letters": ["S", "O", "L", "D", "I", "E", "R"],
+      "words": ["SOLDIER", "IDLE", "SOLE", "RODE", "SOIL"]
+    },
+    {
+      "letters": ["C", "A", "P", "T", "A", "I", "N"],
+      "words": ["CAPTAIN", "PAIN", "PINT", "ANTI", "CAIN"]
+    },
+    {
+      "letters": ["H", "A", "R", "M", "O", "N", "Y"],
+      "words": ["HARMONY", "HORN", "MARY", "ROAN", "HARM"]
+    },
+    {
+      "letters": ["C", "O", "U", "N", "T", "R", "Y"],
+      "words": ["COUNTRY", "COUNT", "COURT", "CORN", "TROY"]
+    },
+    {
+      "letters": ["P", "E", "R", "F", "E", "C", "T"],
+      "words": ["PERFECT", "CREPT", "FRET", "PEER", "TREE"]
+    },
+    {
+      "letters": ["B", "A", "L", "L", "O", "O", "N"],
+      "words": ["BALLOON", "BALL", "BOON", "LOAN", "NOLL"]
+    },
   ];
 
   /// Core entry point: returns guaranteed-valid, non-colliding level data for ANY level (1..∞)
@@ -200,6 +410,54 @@ class CrosswordLevelGenerator {
   }
 
   static Map<String, dynamic> _selectBaseForLevel(int level) {
+    final apiLevel = GameWordsService().getLevelData('crossword', level);
+    if (apiLevel != null &&
+        apiLevel['words'] is List &&
+        (apiLevel['words'] as List).isNotEmpty) {
+      final rawWords = apiLevel['words'] as List;
+      final List<String> words = rawWords
+          .map((e) => e is Map ? (e['word'] ?? '').toString() : e.toString())
+          .map((w) => w.trim().toUpperCase())
+          .where((w) => w.isNotEmpty)
+          .toList();
+
+      if (words.isNotEmpty) {
+        List<String> letters;
+        if (apiLevel['letters'] is List &&
+            (apiLevel['letters'] as List).isNotEmpty) {
+          letters = (apiLevel['letters'] as List)
+              .map((l) => l.toString().trim().toUpperCase())
+              .where((l) => l.isNotEmpty)
+              .toList();
+        } else {
+          final maxCounts = <String, int>{};
+          for (final w in words) {
+            final counts = <String, int>{};
+            for (int i = 0; i < w.length; i++) {
+              final ch = w[i];
+              counts[ch] = (counts[ch] ?? 0) + 1;
+            }
+            counts.forEach((ch, c) {
+              if ((maxCounts[ch] ?? 0) < c) maxCounts[ch] = c;
+            });
+          }
+          letters = [];
+          maxCounts.forEach((ch, c) {
+            for (int i = 0; i < c; i++) {
+              letters.add(ch);
+            }
+          });
+        }
+
+        debugPrint('🌐 [Crossword] Level $level loaded from BACKEND API/CACHE');
+        return {
+          'letters': letters,
+          'words': words,
+        };
+      }
+    }
+
+    debugPrint('📦 [Crossword] Level $level loaded from LOCAL STATIC DATA');
     if (level <= 5) {
       return _tier1[(level - 1) % _tier1.length];
     } else if (level <= 15) {

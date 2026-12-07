@@ -1,5 +1,6 @@
 import 'dart:math' as math;
-
+import '../services/game_words_service.dart';
+import 'package:flutter/material.dart';
 /// Represents a single tile in the Scramble Word Collapse grid
 class ScrambleTile {
   final String id;
@@ -66,12 +67,34 @@ class ScrambleLevelData {
 class ScramblePuzzleEngine {
   /// Generate a valid, interlocked, gravity-collapsing board for any level
   static ScrambleLevelData generateLevel(int level) {
-    final themeEntry = ScrambleLevelCatalog.getThemeForLevel(level);
-    final String themeTitle = themeEntry['theme'] as String;
-    final String emoji = themeEntry['emoji'] as String;
-    final List<String> words = (themeEntry['words'] as List)
-        .map((w) => w.toString().toUpperCase().trim())
-        .toList();
+    final apiLevel = GameWordsService().getLevelData('scramble', level);
+    late final String themeTitle;
+    late final String emoji;
+    late final List<String> words;
+
+    if (apiLevel != null &&
+        ((apiLevel['words'] is List && (apiLevel['words'] as List).isNotEmpty) ||
+            (apiLevel['word'] != null && apiLevel['word'].toString().trim().isNotEmpty))) {
+      debugPrint('🌐 [Scramble] Level $level loaded from BACKEND API/CACHE');
+      themeTitle = (apiLevel['hint'] ?? apiLevel['theme'] ?? 'Word Scramble').toString();
+      emoji = (apiLevel['emoji'] ?? '🔤').toString();
+      if (apiLevel['words'] is List && (apiLevel['words'] as List).isNotEmpty) {
+        words = (apiLevel['words'] as List)
+            .map((w) => w.toString().toUpperCase().trim())
+            .where((w) => w.isNotEmpty)
+            .toList();
+      } else {
+        words = [apiLevel['word'].toString().toUpperCase().trim()];
+      }
+    } else {
+      debugPrint('📦 [Scramble] Level $level loaded from LOCAL STATIC DATA');
+      final themeEntry = ScrambleLevelCatalog.getThemeForLevel(level);
+      themeTitle = themeEntry['theme'] as String;
+      emoji = themeEntry['emoji'] as String;
+      words = (themeEntry['words'] as List)
+          .map((w) => w.toString().toUpperCase().trim())
+          .toList();
+    }
 
     // Determine grid columns based on word lengths and count to prevent vertical squeeze
     final int maxWordLen = words.map((w) => w.length).reduce(math.max);

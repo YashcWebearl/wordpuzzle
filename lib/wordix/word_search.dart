@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import '../services/game_words_service.dart';
 import 'dart:ui';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -853,6 +854,21 @@ class WordSearchPageState extends State<WordSearchPage>
   //   return selectedWords;
   // }
   List<String> _generateDynamicWords() {
+    final apiLevel = GameWordsService().getLevelData('wordix', level);
+    if (apiLevel != null && apiLevel['words'] is List && (apiLevel['words'] as List).isNotEmpty) {
+      final apiWords = (apiLevel['words'] as List)
+          .map((w) => w.toString().trim().toUpperCase())
+          .where((w) => w.isNotEmpty && w.length <= gridSize)
+          .toSet()
+          .toList();
+      if (apiWords.isNotEmpty) {
+        debugPrint('🌐 [Wordix] Level $level words loaded from BACKEND API/CACHE (${apiWords.length} words)');
+        _usedWords.addAll(apiWords);
+        return apiWords;
+      }
+    }
+    debugPrint('📦 [Wordix] Level $level words loaded from LOCAL STATIC DATA');
+
     final availableWords = _wordBank.values
         .expand((words) => words)
         .toSet()

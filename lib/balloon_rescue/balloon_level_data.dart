@@ -1,5 +1,6 @@
 import 'dart:math' as math;
-
+import '../services/game_words_service.dart';
+import 'package:flutter/material.dart';
 class BalloonPuzzle {
   final int level;
   final String word;
@@ -540,6 +541,33 @@ class BalloonLevelData {
   /// Uses cycle-based non-repeating permutations so all words in a tier are
   /// played before any word repeats, ensuring huge variety across levels!
   static BalloonPuzzle getPuzzleForLevel(int level) {
+    final apiLevel = GameWordsService().getLevelData('balloon', level);
+    if (apiLevel != null &&
+        apiLevel['word'] != null &&
+        apiLevel['word'].toString().trim().isNotEmpty) {
+      debugPrint('🌐 [Balloon] Level $level loaded from BACKEND API/CACHE');
+      final word = apiLevel['word'].toString().trim().toUpperCase();
+      final cat = (apiLevel['category'] ?? 'General').toString();
+      final clue = (apiLevel['hint'] ?? apiLevel['clue'] ?? '').toString();
+      final emoji = (apiLevel['emoji'] ?? '🎈').toString();
+      final poolSize = getPoolSizeForLevel(level, word.length);
+      final pool = _generateSmartLetterPool(
+        word: word,
+        poolSize: poolSize,
+        level: level,
+      );
+      return BalloonPuzzle(
+        level: level,
+        word: word,
+        category: cat,
+        emoji: emoji,
+        clue: clue,
+        poolSize: poolSize,
+        letterPool: pool,
+      );
+    }
+
+    debugPrint('📦 [Balloon] Level $level loaded from LOCAL STATIC DATA');
     final wordLength = getWordLengthForLevel(level);
     final wordList = _getWordListForLength(wordLength);
 

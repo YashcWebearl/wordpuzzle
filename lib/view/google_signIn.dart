@@ -262,9 +262,15 @@ class _LoginScreenState extends State<LoginScreen> {
           );
         }
       } else {
-        final errorMsg = (response.statusCode == 404 || response.statusCode == 400)
-            ? "Account not found. Please register first."
-            : "Login failed (${response.statusCode}). Please try again.";
+        String? serverMsg;
+        try {
+          serverMsg = jsonDecode(response.body)['message']?.toString();
+        } catch (_) {}
+        final errorMsg = (serverMsg != null && serverMsg.trim().isNotEmpty)
+            ? serverMsg
+            : (response.statusCode == 404 || response.statusCode == 400)
+                ? "Account not found. Please register first."
+                : "Login failed (${response.statusCode}). Please try again.";
         Fluttertoast.showToast(msg: errorMsg);
       }
     } on PlatformException catch (e) {
