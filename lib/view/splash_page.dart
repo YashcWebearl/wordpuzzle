@@ -155,6 +155,11 @@ class _SplashPageState extends State<SplashPage>
           // 🚀 Local coins present! Initialize local & do single batch sync with replace API
           await coinProvider.initialize();
 
+          if (prefs.getBool('pending_daily_sync') == true) {
+            await coinProvider.fetchCoinsFromBackend();
+            await prefs.setBool('pending_daily_sync', false);
+          }
+
           final wordixGrid = prefs.getInt('lastGridSize') ?? 6;
           final wordixLvl = prefs.getInt('maxLevel_$wordixGrid') ?? 1;
           final crosswordLvl = prefs.getInt('crossword_level') ??

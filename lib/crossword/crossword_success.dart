@@ -11,6 +11,7 @@ class CrosswordSuccessScreen extends StatelessWidget {
   final int coinsEarned;
   final bool isWin;
   final int movesUsed;
+  final bool alreadyCredited;
 
   const CrosswordSuccessScreen({
     super.key,
@@ -18,6 +19,7 @@ class CrosswordSuccessScreen extends StatelessWidget {
     this.coinsEarned = 3,
     this.isWin = true,
     this.movesUsed = 0,
+    this.alreadyCredited = false,
   });
 
   @override
@@ -26,6 +28,7 @@ class CrosswordSuccessScreen extends StatelessWidget {
       level: level,
       coinsEarned: isWin ? coinsEarned : 0,
       isWin: isWin,
+      alreadyCredited: alreadyCredited,
       background: const CrosswordNatureBackground(),
       primaryColor: const Color(0xFF00E676),
       accentColor: const Color(0xFF69F0AE),

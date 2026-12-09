@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'coin_service.dart';
@@ -6,12 +7,14 @@ class CoinBalanceWidget extends StatelessWidget {
   // final int coins;
   final Color backgroundColor;
   final double borderRadius;
+  final int pendingVisualCoins;
 
   const CoinBalanceWidget({
     Key? key,
     // required this.coins,
     this.backgroundColor = Colors.white,
     this.borderRadius = 20.0,
+    this.pendingVisualCoins = 0,
   }) : super(key: key);
 
   // @override
@@ -107,7 +110,7 @@ class CoinBalanceWidget extends StatelessWidget {
               Image.asset('assets/coin.png', width: imageSize, height: imageSize),
               SizedBox(width: spacing),
               Text(
-                '${coinProvider.coins}',
+                '${math.max(0, coinProvider.coins - pendingVisualCoins)}',
                 style: TextStyle(
                   fontSize: fontSize,
                   fontWeight: FontWeight.w900,

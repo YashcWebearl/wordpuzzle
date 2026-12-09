@@ -18,6 +18,7 @@ import 'package:word_puzzle/widget/sound.dart';
 import 'scramble_background.dart';
 import 'scramble_home.dart';
 import 'scramble_level_data.dart';
+import 'scramble_level_service.dart';
 import 'scramble_success.dart';
 
 class ScrambleGameScreen extends StatefulWidget {
@@ -268,6 +269,18 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
       return col.map((t) => t.copyWith()).toList();
     }).toList();
 
+    // Normalize tile.row and tile.col against actual maxRows so single-row boards match layout & touch
+    int initMaxRows = 0;
+    for (final col in _columns) {
+      if (col.length > initMaxRows) initMaxRows = col.length;
+    }
+    for (int c = 0; c < _columns.length; c++) {
+      for (int k = 0; k < _columns[c].length; k++) {
+        _columns[c][k].col = c;
+        _columns[c][k].row = initMaxRows - 1 - k;
+      }
+    }
+
     _wordSlotKeys.clear();
     for (final word in _levelData.targetWords) {
       _wordSlotKeys[word] = GlobalKey();
@@ -415,6 +428,7 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
                                                   isWin: false,
                                                   coinsEarned: 0,
                                                   movesUsed: movesUsed,
+                                                  alreadyCredited: true,
                                                 ),
                                               ),
                                             );
@@ -594,36 +608,55 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
       return;
     }
 
-    // 4. Moving to new tile: must be adjacent and in a straight line
+    // 4. Moving to new tile: must be adjacent (or straight-line fast swipe)
     if (!_selectedTiles.any((t) => t.id == touchedTile.id)) {
       final lastTile = _selectedTiles.last;
       final dRow = rowIdx - lastTile.row;
       final dCol = colIdx - lastTile.col;
 
       final isAdjacent = (dRow.abs() + dCol.abs() == 1);
-      if (!isAdjacent) return;
+      final isStraightJump =
+          (dRow == 0 && dCol.abs() > 1) || (dCol == 0 && dRow.abs() > 1);
+      if (!isAdjacent && !isStraightJump) return;
 
-      if (_selectedTiles.length == 1) {
-        // Establish straight direction
-        setState(() {
-          _dragDirection = Offset(dCol.toDouble(), dRow.toDouble());
-          touchedTile.isSelected = true;
-          _selectedTiles.add(touchedTile);
-          _currentFormedWord = _selectedTiles.map((t) => t.letter).join('');
-        });
-        AudioHelper().playScramblePop(_selectedTiles.length - 1);
-        HapticFeedback.selectionClick();
-      } else if (_dragDirection != null) {
-        // Must continue in the exact same straight line!
-        if (dCol.toDouble() == _dragDirection!.dx &&
-            dRow.toDouble() == _dragDirection!.dy) {
+      final int stepCol = dCol == 0 ? 0 : (dCol > 0 ? 1 : -1);
+      final int stepRow = dRow == 0 ? 0 : (dRow > 0 ? 1 : -1);
+      final int steps = math.max(dRow.abs(), dCol.abs());
+
+      for (int s = 1; s <= steps; s++) {
+        final int nextCol = lastTile.col + stepCol * s;
+        final int nextRow = lastTile.row + stepRow * s;
+        if (nextCol < 0 || nextCol >= numCols) break;
+        final nextColTiles = _columns[nextCol];
+        final int nextK = maxRows - 1 - nextRow;
+        if (nextK < 0 || nextK >= nextColTiles.length) break;
+        final nextTile = nextColTiles[nextK];
+        if (nextTile.isSolved ||
+            _selectedTiles.any((t) => t.id == nextTile.id)) {
+          break;
+        }
+
+        if (_selectedTiles.length == 1) {
           setState(() {
-            touchedTile.isSelected = true;
-            _selectedTiles.add(touchedTile);
+            _dragDirection = Offset(stepCol.toDouble(), stepRow.toDouble());
+            nextTile.isSelected = true;
+            _selectedTiles.add(nextTile);
             _currentFormedWord = _selectedTiles.map((t) => t.letter).join('');
           });
           AudioHelper().playScramblePop(_selectedTiles.length - 1);
           HapticFeedback.selectionClick();
+        } else if (_dragDirection != null &&
+            stepCol.toDouble() == _dragDirection!.dx &&
+            stepRow.toDouble() == _dragDirection!.dy) {
+          setState(() {
+            nextTile.isSelected = true;
+            _selectedTiles.add(nextTile);
+            _currentFormedWord = _selectedTiles.map((t) => t.letter).join('');
+          });
+          AudioHelper().playScramblePop(_selectedTiles.length - 1);
+          HapticFeedback.selectionClick();
+        } else {
+          break;
         }
       }
     }
@@ -785,6 +818,16 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
       _gameTimer?.cancel();
       final movesUsed = math.max(0, _totalMoves - _remainingMoves);
 
+      // Credit coins and save level immediately before delay/Ad so early exit never loses progress
+      Provider.of<CoinProvider>(context, listen: false)
+          .addCoins(3, isWinner: false, instant: true);
+      ScrambleLevelService.completeLevel(widget.level, stars: 3);
+      DailyService().updateTaskProgress(
+        taskKey: 'win_scramble',
+        gameName: 'scramble',
+        showSnackbar: false,
+      );
+
       await Future.delayed(const Duration(milliseconds: 500));
       if (!mounted) return;
 
@@ -795,11 +838,7 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
             isRewardAd: false,
             onAdComplete: () {
               if (!mounted) return;
-              // Trigger win task progress AFTER ad playback so snackbar is 100% visible
-              DailyService().updateTaskProgress(
-                taskKey: 'win_scramble',
-                gameName: 'scramble',
-              );
+              DailyService().notifyIfCompleted('win_scramble');
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
@@ -808,6 +847,7 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
                     coinsEarned: 3,
                     isWin: true,
                     movesUsed: movesUsed,
+                    alreadyCredited: true,
                   ),
                 ),
               );

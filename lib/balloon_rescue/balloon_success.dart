@@ -12,6 +12,7 @@ class BalloonSuccessScreen extends StatelessWidget {
   final bool isWin;
   final String word;
   final int balloonsLeft;
+  final bool alreadyCredited;
 
   const BalloonSuccessScreen({
     super.key,
@@ -20,6 +21,7 @@ class BalloonSuccessScreen extends StatelessWidget {
     this.isWin = true,
     this.word = '',
     this.balloonsLeft = 5,
+    this.alreadyCredited = false,
   });
 
   @override
@@ -28,6 +30,7 @@ class BalloonSuccessScreen extends StatelessWidget {
       level: level,
       coinsEarned: isWin ? coinsEarned : 0,
       isWin: isWin,
+      alreadyCredited: alreadyCredited,
       background: const BalloonSkyBackground(),
       primaryColor: const Color(0xFFFF9100),
       accentColor: const Color(0xFFFFD54F),

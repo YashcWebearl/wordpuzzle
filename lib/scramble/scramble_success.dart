@@ -11,6 +11,7 @@ class ScrambleSuccessScreen extends StatelessWidget {
   final int coinsEarned;
   final bool isWin;
   final int movesUsed;
+  final bool alreadyCredited;
 
   const ScrambleSuccessScreen({
     super.key,
@@ -18,6 +19,7 @@ class ScrambleSuccessScreen extends StatelessWidget {
     this.coinsEarned = 3,
     this.isWin = true,
     this.movesUsed = 0,
+    this.alreadyCredited = false,
   });
 
   @override
@@ -26,6 +28,7 @@ class ScrambleSuccessScreen extends StatelessWidget {
       level: level,
       coinsEarned: isWin ? coinsEarned : 0,
       isWin: isWin,
+      alreadyCredited: alreadyCredited,
       background: const ScrambleCosmicBackground(),
       primaryColor: const Color(0xFFAB47BC),
       accentColor: const Color(0xFFE040FB),

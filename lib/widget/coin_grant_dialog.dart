@@ -72,6 +72,7 @@ class CoinGrantOverlayState extends State<CoinGrantOverlay>
     String? subtitle,
     int? newWalletBalance,
     bool syncServer = false,
+    bool alreadyCredited = false,
     Future<void> Function()? onCoinsDelivered,
   }) async {
     if (!mounted || _isShowingDialog || _isCoinFlying) return;
@@ -294,6 +295,7 @@ class CoinGrantOverlayState extends State<CoinGrantOverlay>
       coins: coins,
       newWalletBalance: newWalletBalance,
       syncServer: syncServer,
+      alreadyCredited: alreadyCredited,
       onCoinsDelivered: onCoinsDelivered,
     );
   }
@@ -302,6 +304,7 @@ class CoinGrantOverlayState extends State<CoinGrantOverlay>
     required int coins,
     int? newWalletBalance,
     bool syncServer = false,
+    bool alreadyCredited = false,
     Future<void> Function()? onCoinsDelivered,
   }) {
     if (_isCoinFlying) return;
@@ -334,13 +337,15 @@ class CoinGrantOverlayState extends State<CoinGrantOverlay>
     HapticFeedback.mediumImpact();
 
     // 🛡️ Award coins locally immediately so if user exits during animation, coins are 100% saved
-    try {
-      final coinProvider = Provider.of<CoinProvider>(context, listen: false);
-      coinProvider.creditCoinsLocally(coins);
-      if (syncServer) {
-        coinProvider.syncCoinsToBackend();
-      }
-    } catch (_) {}
+    if (!alreadyCredited) {
+      try {
+        final coinProvider = Provider.of<CoinProvider>(context, listen: false);
+        coinProvider.creditCoinsLocally(coins);
+        if (syncServer) {
+          coinProvider.syncCoinsToBackend();
+        }
+      } catch (_) {}
+    }
 
     _flyAnimController.forward(from: 0.0).then((_) async {
       if (!mounted) return;

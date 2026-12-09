@@ -14,6 +14,7 @@ class SuccessScreen extends StatelessWidget {
   final bool isWin;
   final VoidCallback onNextLevel;
   final VoidCallback onBackToLevels;
+  final bool alreadyCredited;
 
   const SuccessScreen({
     super.key,
@@ -23,6 +24,7 @@ class SuccessScreen extends StatelessWidget {
     this.isWin = true,
     required this.onNextLevel,
     required this.onBackToLevels,
+    this.alreadyCredited = false,
   });
 
   @override
@@ -31,6 +33,7 @@ class SuccessScreen extends StatelessWidget {
       level: level,
       coinsEarned: isWin ? (coin ?? 3) : 0,
       isWin: isWin,
+      alreadyCredited: alreadyCredited,
       background: Stack(
         fit: StackFit.expand,
         children: [

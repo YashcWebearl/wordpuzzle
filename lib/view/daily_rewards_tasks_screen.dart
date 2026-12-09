@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:word_puzzle/crossword/crossword_splash.dart';
 import 'package:word_puzzle/scramble/scramble_home.dart';
 import 'package:word_puzzle/balloon_rescue/balloon_home.dart';
@@ -72,6 +73,28 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
   bool _isTodayClaimed = false;
   bool _isClaimingStreak = false;
   String? _claimingTaskId;
+  int _pendingVisualCoins = 0;
+
+  Future<void> _setPendingDailySync(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('pending_daily_sync', value);
+  }
+
+  Future<void> _creditRewardImmediately(int coins) async {
+    if (coins <= 0) return;
+    setState(() {
+      _pendingVisualCoins += coins;
+    });
+    await Provider.of<CoinProvider>(context, listen: false)
+        .creditCoinsLocally(coins);
+  }
+
+  Future<void> _revealPendingReward() async {
+    if (!mounted) return;
+    setState(() {
+      _pendingVisualCoins = 0;
+    });
+  }
   bool _isRewardDialogActive = false;
 
   // 7-Day Rewards Config from DAILY_REWARDS_TASKS_AND_SPIN_BACKEND_GUIDE.md
@@ -645,6 +668,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     HapticFeedback.heavyImpact();
 
     try {
+      await _setPendingDailySync(true);
       final res = await DailyService().claimStreak(gameName: widget.gameName);
 
       if (!mounted) return;
@@ -660,6 +684,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
           _isTodayClaimed = true;
           _streakRewards[(claimedDay - 1).clamp(0, 6)]['status'] = 'claimed';
         });
+        await _creditRewardImmediately(rewardCoins);
+        await _setPendingDailySync(false);
 
         // Show unified reward dialog with COLLECT button and flying coins animation
         await _coinGrantKey.currentState?.showReward(
@@ -668,6 +694,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
           title: "DAY $claimedDay STREAK CLAIMED!",
           subtitle: "You've earned +$rewardCoins bonus coins!",
           newWalletBalance: newBalance,
+          alreadyCredited: true,
+          onCoinsDelivered: _revealPendingReward,
         );
 
         // 🛡️ Await fresh data while keeping button locked until refresh finishes
@@ -690,6 +718,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     } catch (e) {
       debugPrint("Error claiming streak: $e");
     } finally {
+      await _setPendingDailySync(false);
       if (mounted) {
         setState(() {
           _isClaimingStreak = false;
@@ -721,6 +750,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     HapticFeedback.mediumImpact();
 
     try {
+      await _setPendingDailySync(true);
       final rewardCoins = (task['coins'] as int?) ?? 100;
       final res = await DailyService().claimTask(
         taskKey: taskKey,
@@ -738,6 +768,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         setState(() {
           task['isClaimed'] = true;
         });
+        await _creditRewardImmediately(actualCoins);
+        await _setPendingDailySync(false);
 
         // Show unified reward dialog with COLLECT button and flying coins animation
         await _coinGrantKey.currentState?.showReward(
@@ -746,6 +778,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
           title: "QUEST COMPLETED!",
           subtitle: "${task['title']}: +$actualCoins Coins added!",
           newWalletBalance: newBalance,
+          alreadyCredited: true,
+          onCoinsDelivered: _revealPendingReward,
         );
 
         // 🛡️ Await fresh data before releasing lock
@@ -767,6 +801,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     } catch (e) {
       debugPrint("Error claiming task $taskKey: $e");
     } finally {
+      await _setPendingDailySync(false);
       if (mounted) {
         setState(() {
           _claimingTaskId = null;
@@ -931,8 +966,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         );
         return;
       }
-      // Deduct 100 coins locally (the backend spin endpoint '/api/daily/spin-wheel' deducts on server)
-      coinProvider.creditCoinsLocally(-100);
+      // Do not deduct 100 coins until spin API/result is ready
       _executeWheelSpin('coin');
       return;
     }
@@ -975,6 +1009,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     _fastSpinController.repeat();
 
     // Concurrently request spin outcome from backend API in background
+    await _setPendingDailySync(true);
     final spinFuture = DailyService().spinWheel(
       spinType: buttonType == 'coin' ? 'coins' : buttonType,
       gameName: widget.gameName,
@@ -1066,6 +1101,14 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         }
       });
 
+    // Deduct spin cost (if coin spin) & credit reward locally together before wheel animation starts
+    if (buttonType == 'coin') {
+      await Provider.of<CoinProvider>(context, listen: false)
+          .creditCoinsLocally(-100);
+    }
+    await _creditRewardImmediately(winCoins);
+    await _setPendingDailySync(false);
+
     _wheelController.reset();
     _wheelController.forward().then((_) async {
       _currentWheelAngle = (_currentWheelAngle + totalRotation) % (2 * math.pi);
@@ -1095,6 +1138,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
           title: targetIndex == 7 ? "🏆 MEGA JACKPOT!" : "YOU WON!",
           subtitle: "+$winCoins Coins added to your wallet!",
           newWalletBalance: newBalance,
+          alreadyCredited: true,
+          onCoinsDelivered: _revealPendingReward,
         );
       } finally {
         if (mounted) {
@@ -1403,7 +1448,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                     const Text('🪙', style: TextStyle(fontSize: 16)),
                     const SizedBox(width: 6),
                     Text(
-                      '${coinProvider.coins}',
+                      '${math.max(0, coinProvider.coins - _pendingVisualCoins)}',
                       style: GoogleFonts.dynaPuff(
                         fontSize: 14,
                         fontWeight: FontWeight.w900,

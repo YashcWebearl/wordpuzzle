@@ -438,6 +438,7 @@ class DailyService {
     required String taskKey,
     int increment = 1,
     String gameName = 'Wordix',
+    bool showSnackbar = true,
   }) async {
     final match = defaultDailyTasks.firstWhere(
       (t) => t['taskKey'] == taskKey,
@@ -507,7 +508,8 @@ class DailyService {
         '🎯 [DailyService] updateTaskProgress: $taskKey (old: $oldProg, new: $localProg, target: $target, justCompleted: $justCompleted, notified: $isAlreadyNotified)');
 
     // 4. Trigger TOP SNACKBAR on any screen STRICTLY ONCE if just completed right now
-    if (justCompleted &&
+    if (showSnackbar &&
+        justCompleted &&
         !isAlreadyNotified &&
         !isAlreadyClaimed) {
       debugPrint('📢 [DailyService] Triggering TopTaskSnackBar for $taskKey');
@@ -568,6 +570,40 @@ class DailyService {
     }
 
     return backendResult;
+  }
+
+  /// Show TopTaskSnackBar after an Ad completes if the task reached its target and hasn't been notified yet.
+  Future<void> notifyIfCompleted(String taskKey) async {
+    final match = defaultDailyTasks.firstWhere(
+      (t) => t['taskKey'] == taskKey,
+      orElse: () => <String, dynamic>{},
+    );
+    if (match.isEmpty) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final todayStr = _getTodayString();
+    final userId = await _getUserId();
+
+    final progKey = 'task_progress_${userId}_${todayStr}_$taskKey';
+    final notifiedKey = 'task_top_notified_${userId}_${todayStr}_$taskKey';
+    final claimedKey = 'task_claimed_${userId}_${todayStr}_$taskKey';
+
+    final int prog = prefs.getInt(progKey) ?? 0;
+    final int target = (match['target'] as int?) ?? 2;
+    final bool isAlreadyNotified = prefs.getBool(notifiedKey) ?? false;
+    final bool isAlreadyClaimed = prefs.getBool(claimedKey) ?? false;
+
+    if (prog >= target && !isAlreadyNotified && !isAlreadyClaimed) {
+      await prefs.setBool(notifiedKey, true);
+      final taskTitle = match['title']?.toString() ?? '';
+      final coinsReward = (match['coins'] as int?) ?? 100;
+      TopTaskSnackBar.showTaskCompleted(
+        taskKey: taskKey,
+        title: taskTitle.isNotEmpty ? taskTitle : null,
+        coins: coinsReward,
+        userId: userId,
+      );
+    }
   }
 
   /// 4. POST /api/daily/claim-task

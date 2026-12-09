@@ -19,6 +19,7 @@ import 'balloon_background.dart';
 import 'balloon_character_widget.dart';
 import 'balloon_home.dart';
 import 'balloon_level_data.dart';
+import 'balloon_level_service.dart';
 import 'balloon_success.dart';
 
 class BalloonGameScreen extends StatefulWidget {
@@ -374,6 +375,18 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
     AudioHelper().playBalloonTakeoff();
     HapticFeedback.heavyImpact();
 
+    // Credit coins and save level immediately before delay/Ad so early exit never loses progress
+    Provider.of<CoinProvider>(context, listen: false)
+        .addCoins(3, isWinner: false, instant: true);
+    final stars =
+        _balloonsRemaining >= 4 ? 3 : (_balloonsRemaining >= 2 ? 2 : 1);
+    BalloonLevelService.completeLevel(widget.level, stars: stars);
+    DailyService().updateTaskProgress(
+      taskKey: 'win_balloon',
+      gameName: 'balloon',
+      showSnackbar: false,
+    );
+
     // 1400ms delay: Boy waves happily, shoots UP into the stratosphere, confetti rains!
     Future.delayed(const Duration(milliseconds: 1400), () {
       if (!mounted) return;
@@ -384,11 +397,7 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
             isRewardAd: false,
             onAdComplete: () {
               if (!mounted) return;
-              // Trigger win task progress AFTER ad playback so snackbar is 100% visible
-              DailyService().updateTaskProgress(
-                taskKey: 'win_balloon',
-                gameName: 'balloon',
-              );
+              DailyService().notifyIfCompleted('win_balloon');
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
@@ -397,6 +406,7 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
                     level: widget.level,
                     word: _puzzle.word,
                     balloonsLeft: _balloonsRemaining,
+                    alreadyCredited: true,
                   ),
                 ),
               );
@@ -534,6 +544,7 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
                                                     level: widget.level,
                                                     word: _puzzle.word,
                                                     balloonsLeft: 0,
+                                                    alreadyCredited: true,
                                                   ),
                                                 ),
                                               );

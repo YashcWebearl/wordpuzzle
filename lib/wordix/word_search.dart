@@ -1364,6 +1364,17 @@ class WordSearchPageState extends State<WordSearchPage>
   }
 
   void _showSuccessDialog() {
+    Provider.of<CoinProvider>(context, listen: false)
+        .addCoins(3, isWinner: false, instant: true);
+    Provider.of<GameLevelProvider>(context, listen: false)
+        .updateGameLevel(level + 1, gridSize);
+    DailyService().updateTaskProgress(
+      taskKey: 'win_wordix',
+      increment: 1,
+      gameName: 'Wordix',
+      showSnackbar: false,
+    );
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -1371,12 +1382,7 @@ class WordSearchPageState extends State<WordSearchPage>
           isRewardAd: false,
           onAdComplete: () {
             if (!mounted) return;
-            // Trigger win task progress AFTER ad playback so snackbar is 100% visible
-            DailyService().updateTaskProgress(
-              taskKey: 'win_wordix',
-              increment: 1,
-              gameName: 'Wordix',
-            );
+            DailyService().notifyIfCompleted('win_wordix');
             Navigator.push(
               context,
               MaterialPageRoute(
@@ -1384,6 +1390,7 @@ class WordSearchPageState extends State<WordSearchPage>
                   level: level,
                   coin: 3,
                   gridSize: gridSize,
+                  alreadyCredited: true,
                   onNextLevel: () => Navigator.pushReplacement(
                     context,
                     MaterialPageRoute(
@@ -1560,6 +1567,7 @@ class WordSearchPageState extends State<WordSearchPage>
                                                     coin: 0,
                                                     isWin: false,
                                                     gridSize: gridSize,
+                                                    alreadyCredited: true,
                                                     onNextLevel: () => Navigator
                                                         .pushReplacement(
                                                       context,

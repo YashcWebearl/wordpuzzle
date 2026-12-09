@@ -270,6 +270,8 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
     ),
   ];
 
+  int _pendingVisualCoins = 0;
+
   @override
   void initState() {
     super.initState();
@@ -296,9 +298,16 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
         DailyService().getDailyStatus();
 
         if (widget.coinadd) {
+          // Credit welcome bonus immediately before delay/overlay so early app close never loses coins
+          setState(() {
+            _pendingVisualCoins += 50;
+          });
+          await Provider.of<CoinProvider>(context, listen: false)
+              .creditCoinsLocally(50);
+
           await Future.delayed(const Duration(milliseconds: 500));
           if (mounted) {
-            _addCoins(50, 'Welcome Reward');
+            _addCoins(50, 'Welcome Reward', alreadyCredited: true);
           }
         }
       }
@@ -359,8 +368,22 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
     }
   }
 
-  Future<void> _addCoins(int coins, String source) async {
+  Future<void> _addCoins(
+    int coins,
+    String source, {
+    bool alreadyCredited = false,
+  }) async {
     try {
+      if (!alreadyCredited) {
+        if (mounted) {
+          setState(() {
+            _pendingVisualCoins += coins;
+          });
+        }
+        await Provider.of<CoinProvider>(context, listen: false)
+            .creditCoinsLocally(coins);
+      }
+
       await _coinGrantKey.currentState?.showReward(
         coins: coins,
         source: source,
@@ -371,6 +394,14 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
             ? '+$coins Welcome Coins added to your wallet!'
             : '+$coins Coins added to your wallet!',
         syncServer: false,
+        alreadyCredited: true,
+        onCoinsDelivered: () async {
+          if (mounted) {
+            setState(() {
+              _pendingVisualCoins = 0;
+            });
+          }
+        },
       );
     } catch (e) {
       debugPrint("Error adding coins from $source: $e");
@@ -1271,7 +1302,10 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
           ),
 
           // Coins Display on right (Settings icon removed)
-          CoinBalanceWidget(key: _topCoinKey),
+          CoinBalanceWidget(
+            key: _topCoinKey,
+            pendingVisualCoins: _pendingVisualCoins,
+          ),
         ],
       ),
     );
@@ -2353,6 +2387,8 @@ class _CircularFloatingBadgeState extends State<_CircularFloatingBadge>
   late final AnimationController _floatController;
   late final Animation<double> _floatAnimation;
 
+  int _pendingVisualCoins = 0;
+
   @override
   void initState() {
     super.initState();
@@ -2475,6 +2511,8 @@ class _AnimatedDailyRewardGiftIconState
     extends State<_AnimatedDailyRewardGiftIcon>
     with SingleTickerProviderStateMixin {
   late final AnimationController _giftController;
+
+  int _pendingVisualCoins = 0;
 
   @override
   void initState() {
@@ -2816,6 +2854,8 @@ class _AnimatedDailyTaskTargetIconState
     with SingleTickerProviderStateMixin {
   late final AnimationController _arrowController;
 
+  int _pendingVisualCoins = 0;
+
   @override
   void initState() {
     super.initState();
@@ -3145,6 +3185,8 @@ class _AnimatedSpinWheelIconState extends State<_AnimatedSpinWheelIcon>
     with SingleTickerProviderStateMixin {
   late final AnimationController _wheelController;
 
+  int _pendingVisualCoins = 0;
+
   @override
   void initState() {
     super.initState();
@@ -3365,6 +3407,8 @@ class _AnimatedWatchAdVideoIcon extends StatefulWidget {
 class _AnimatedWatchAdVideoIconState extends State<_AnimatedWatchAdVideoIcon>
     with SingleTickerProviderStateMixin {
   late final AnimationController _adController;
+
+  int _pendingVisualCoins = 0;
 
   @override
   void initState() {

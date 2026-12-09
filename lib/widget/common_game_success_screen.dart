@@ -29,6 +29,7 @@ class CommonGameSuccessScreen extends StatefulWidget {
   final VoidCallback onHome;
   final String? customSubTitle;
   final int requiredCoins;
+  final bool alreadyCredited;
 
   const CommonGameSuccessScreen({
     super.key,
@@ -44,6 +45,7 @@ class CommonGameSuccessScreen extends StatefulWidget {
     required this.onHome,
     this.customSubTitle,
     this.requiredCoins = 4,
+    this.alreadyCredited = false,
   });
 
   @override
@@ -65,6 +67,7 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
   List<_FlyingCoinParticle> _flyingCoins = [];
   bool _isCoinFlying = false;
   bool _coinsAwarded = false;
+  bool _hasTriggeredFlyAnim = false;
   bool _isNextButtonTapped = false;
 
   @override
@@ -104,8 +107,12 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
       vsync: this,
     );
 
-    // Save and advance level
-    if (widget.isWin && widget.onCompleteLevel != null) {
+    if (widget.alreadyCredited) {
+      _coinsAwarded = true;
+    }
+
+    // Save and advance level (skip if already credited & saved before navigating here)
+    if (!widget.alreadyCredited && widget.isWin && widget.onCompleteLevel != null) {
       widget.onCompleteLevel!();
     }
 
@@ -114,7 +121,7 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
       AudioHelper().playWinnerSound();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Future.delayed(const Duration(milliseconds: 400), () {
-          if (mounted && !_coinsAwarded) {
+          if (mounted && !_hasTriggeredFlyAnim) {
             _triggerFlyingCoinsAnimation();
           }
         });
@@ -125,7 +132,10 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
   }
 
   void _ensureCoinsAwarded({bool animated = false}) {
-    if (_coinsAwarded) return;
+    if (widget.alreadyCredited || _coinsAwarded) {
+      _coinsAwarded = true;
+      return;
+    }
     _coinsAwarded = true;
     if (widget.isWin && widget.coinsEarned > 0) {
       try {
@@ -144,7 +154,8 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
   }
 
   void _triggerFlyingCoinsAnimation() {
-    if (_coinsAwarded) return;
+    if (_hasTriggeredFlyAnim) return;
+    _hasTriggeredFlyAnim = true;
 
     final RenderBox? coinBox =
         _topCoinKey.currentContext?.findRenderObject() as RenderBox?;

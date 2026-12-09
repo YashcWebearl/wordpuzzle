@@ -18,6 +18,7 @@ import 'crossword_audio.dart';
 import 'crossword_background.dart';
 import 'crossword_generator.dart';
 import 'crossword_home.dart';
+import 'crossword_level_service.dart';
 import 'crossword_success.dart';
 
 class CrosswordGameScreen extends StatefulWidget {
@@ -648,6 +649,7 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
                                                   level: widget.level,
                                                   isWin: false,
                                                   coinsEarned: 0,
+                                                  alreadyCredited: true,
                                                 ),
                                               ),
                                             );
@@ -1023,6 +1025,22 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
 
     final movesUsed = math.max(0, _totalMoves - _remainingMoves);
 
+    // Credit coins and save level immediately before delay/Ad so early exit never loses progress
+    Provider.of<CoinProvider>(context, listen: false)
+        .addCoins(3, isWinner: false, instant: true);
+    CrosswordLevelService.completeLevel(
+      level: widget.level,
+      stars: 3,
+      score: (3 * 100) + 150,
+      moves: movesUsed,
+    );
+    DailyService().updateTaskProgress(
+      taskKey: 'win_crossword',
+      increment: 1,
+      gameName: 'Crossword',
+      showSnackbar: false,
+    );
+
     Future.delayed(const Duration(milliseconds: 600), () {
       if (!mounted) return;
       Navigator.push(
@@ -1032,12 +1050,7 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
             isRewardAd: false,
             onAdComplete: () {
               if (!mounted) return;
-              // Trigger win task progress AFTER ad playback so snackbar is 100% visible
-              DailyService().updateTaskProgress(
-                taskKey: 'win_crossword',
-                increment: 1,
-                gameName: 'Crossword',
-              );
+              DailyService().notifyIfCompleted('win_crossword');
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
@@ -1046,6 +1059,7 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
                     coinsEarned: 3,
                     isWin: true,
                     movesUsed: movesUsed,
+                    alreadyCredited: true,
                   ),
                 ),
               );
