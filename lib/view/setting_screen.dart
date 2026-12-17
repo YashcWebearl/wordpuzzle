@@ -1,16 +1,9 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:word_puzzle/view/welcome_screen.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
 import 'package:word_puzzle/widget/bg_container.dart';
-import 'package:word_puzzle/widget/coin_service.dart';
 import 'package:word_puzzle/widget/floating_words_background.dart';
 import 'package:word_puzzle/widget/sound.dart';
-import 'package:word_puzzle/widget/top_task_snackbar.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -48,209 +41,6 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  void _showLogoutConfirmationDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (BuildContext dialogContext) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(30),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: Container(
-                padding: const EdgeInsets.all(26),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF041224).withValues(alpha: 0.88),
-                  borderRadius: BorderRadius.circular(30),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.22),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFFF5252).withValues(alpha: 0.25),
-                      blurRadius: 25,
-                      spreadRadius: 2,
-                    ),
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      blurRadius: 20,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: const Color(0xFFFF5252).withValues(alpha: 0.18),
-                        border: Border.all(
-                          color: const Color(0xFFFF5252).withValues(alpha: 0.4),
-                          width: 1.5,
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.logout_rounded,
-                        color: Color(0xFFFF5252),
-                        size: 28,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      "ARE YOU SURE?",
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        letterSpacing: 1.2,
-                        shadows: [
-                          Shadow(
-                            color: Colors.black54,
-                            offset: Offset(0, 2),
-                            blurRadius: 4,
-                          ),
-                        ],
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      "Logging out will reset your session. Your high scores and achievements will remain saved.",
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.white.withValues(alpha: 0.8),
-                        fontWeight: FontWeight.w500,
-                        height: 1.4,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 26),
-                    Row(
-                      children: [
-                        // NO Button
-                        Expanded(
-                          child: App3DButton.cyan(
-                            text: 'NO',
-                            height: 46,
-                            fontSize: 14,
-                            borderRadius: 23.0,
-                            onPressed: () {
-                              Navigator.pop(dialogContext);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        // YES Button
-                        Expanded(
-                          child: App3DButton(
-                            text: 'YES',
-                            height: 46,
-                            fontSize: 14,
-                            borderRadius: 23.0,
-                            gradientColors: const [
-                              Color(0xFFFF5252),
-                              Color(0xFFD50000),
-                            ],
-                            shadowColor: const Color(0xFF8B0000),
-                            glowColor: const Color(0xFFFF5252),
-                            textColor: Colors.white,
-                            onPressed: () async {
-                              final prefs =
-                                  await SharedPreferences.getInstance();
-
-                              // 1. Sync latest coins & levels to server before clearing preferences!
-                              try {
-                                if (context.mounted) {
-                                  final coinProvider =
-                                      Provider.of<CoinProvider>(context,
-                                          listen: false);
-                                  final wordixGrid =
-                                      prefs.getInt('lastGridSize') ?? 6;
-                                  final wordixLvl =
-                                      prefs.getInt('maxLevel_$wordixGrid') ?? 1;
-                                  final crosswordLvl =
-                                      prefs.getInt('crossword_level') ??
-                                          prefs.getInt('crossword_current_level') ??
-                                          1;
-                                  final scrambleLvl =
-                                      prefs.getInt('scramble_max_unlocked_level') ??
-                                          prefs.getInt('scramble_current_level') ??
-                                          1;
-                                  final balloonLvl =
-                                      prefs.getInt('balloon_max_unlocked_level') ??
-                                          prefs.getInt('balloon_current_level') ??
-                                          1;
-
-                                  await coinProvider.syncCoinsToBackend(
-                                    levels: {
-                                      'wordix': wordixLvl,
-                                      'crossword': crosswordLvl,
-                                      'scramble': scrambleLvl,
-                                      'balloon': balloonLvl,
-                                    },
-                                  );
-                                }
-                              } catch (e) {
-                                debugPrint('Logout sync error: $e');
-                              }
-
-                              // Preserve sound & locale on logout
-                              final soundOn = prefs.getBool('sound_on');
-                              final locale = prefs.getString('locale');
-
-                              await prefs.clear();
-
-                              if (soundOn != null) {
-                                await prefs.setBool('sound_on', soundOn);
-                              }
-                              if (locale != null) {
-                                await prefs.setString('locale', locale);
-                              }
-
-                              try {
-                                final GoogleSignIn googleSignIn =
-                                    GoogleSignIn();
-                                await googleSignIn.signOut();
-                              } catch (e) {
-                                // Ignore Google sign out error
-                              }
-
-                              TopTaskSnackBar.reset();
-
-                              if (context.mounted) {
-                                Provider.of<CoinProvider>(context,
-                                        listen: false)
-                                    .reset();
-                                Navigator.pushAndRemoveUntil(
-                                  context,
-                                  MaterialPageRoute(
-                                      builder: (context) =>
-                                          const WelcomeScreen()),
-                                  (Route<dynamic> route) => false,
-                                );
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -279,257 +69,356 @@ class _SettingsPageState extends State<SettingsPage> {
 
             // 3. Main Content
             SafeArea(
-              child: Column(
-                children: [
-                  // Top Bar with 3D Close Button
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16.0, vertical: 12.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Left placeholder for symmetry
-                        const SizedBox(width: 44),
-                        // Title pill in center
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: const Color(0xFF00E5FF)
-                                  .withValues(alpha: 0.3),
-                              width: 1.2,
-                            ),
-                          ),
-                          child: const Text(
-                            'PREFERENCES',
-                            style: TextStyle(
-                              color: Color(0xFF80DEEA),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 2.2,
-                            ),
-                          ),
-                        ),
-                        // Right: 3D Close Button
-                        App3DButton(
-                          width: 42,
-                          height: 42,
-                          borderRadius: 21.0,
-                          depth: 3.5,
-                          gradientColors: const [
-                            Color(0xFFFF5252),
-                            Color(0xFFD50000),
-                          ],
-                          shadowColor: const Color(0xFF8B0000),
-                          glowColor: const Color(0xFFFF5252),
-                          child: const Center(
-                            child: Icon(Icons.close_rounded,
-                                color: Colors.white, size: 22),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(context);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final double maxW = constraints.maxWidth;
+                  final double maxH = constraints.maxHeight;
+                  final bool isUltraNarrow = maxW < 310;
+                  final bool isNarrow = maxW < 360;
+                  final bool isShort = maxH < 540;
+                  final double closeSize = isNarrow ? 36.0 : 42.0;
 
-                  const Spacer(),
-
-                  // Center Settings Card
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 380),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(32),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 28,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.55),
-                                borderRadius: BorderRadius.circular(32),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.20),
-                                  width: 1.5,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(0xFF00E5FF)
-                                        .withValues(alpha: 0.15),
-                                    blurRadius: 24,
-                                    spreadRadius: 2,
+                  return SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: maxH),
+                      child: IntrinsicHeight(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 480),
+                            child: Column(
+                              children: [
+                                // Top Bar with 3D Close Button
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isNarrow ? 12.0 : 16.0,
+                                    vertical: isShort ? 8.0 : 12.0,
                                   ),
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.5),
-                                    blurRadius: 20,
-                                    offset: const Offset(0, 10),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // Icon Badge
-                                  Container(
-                                    width: 68,
-                                    height: 68,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      gradient: const LinearGradient(
-                                        colors: [
-                                          Color(0xFF00E5FF),
-                                          Color(0xFF0091EA)
+                                  child: Row(
+                                    children: [
+                                      SizedBox(width: closeSize),
+                                      Expanded(
+                                        child: Center(
+                                          child: Container(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: isNarrow ? 12 : 16,
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.35),
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                              border: Border.all(
+                                                color: const Color(0xFF00E5FF)
+                                                    .withValues(alpha: 0.3),
+                                                width: 1.2,
+                                              ),
+                                            ),
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                'PREFERENCES',
+                                                maxLines: 1,
+                                                style: TextStyle(
+                                                  color:
+                                                      const Color(0xFF80DEEA),
+                                                  fontSize:
+                                                      isNarrow ? 10.5 : 12,
+                                                  fontWeight: FontWeight.w900,
+                                                  letterSpacing:
+                                                      isNarrow ? 1.5 : 2.2,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      // Right: 3D Close Button
+                                      App3DButton(
+                                        width: closeSize,
+                                        height: closeSize,
+                                        borderRadius: closeSize / 2,
+                                        depth: 3.5,
+                                        gradientColors: const [
+                                          Color(0xFFFF5252),
+                                          Color(0xFFD50000),
                                         ],
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
+                                        shadowColor: const Color(0xFF8B0000),
+                                        glowColor: const Color(0xFFFF5252),
+                                        child: Center(
+                                          child: Icon(
+                                            Icons.close_rounded,
+                                            color: Colors.white,
+                                            size: isNarrow ? 19 : 22,
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          Navigator.pop(context);
+                                        },
                                       ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: const Color(0xFF00E5FF)
-                                              .withValues(alpha: 0.45),
-                                          blurRadius: 18,
-                                          spreadRadius: 2,
-                                        ),
-                                      ],
-                                    ),
-                                    child: const Center(
-                                      child: Icon(
-                                        Icons.settings_rounded,
-                                        color: Color(0xFF021B2D),
-                                        size: 36,
-                                      ),
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 18),
-
-                                  const Text(
-                                    'SETTINGS',
-                                    style: TextStyle(
-                                      fontSize: 26,
-                                      fontWeight: FontWeight.w900,
-                                      color: Colors.white,
-                                      letterSpacing: 2.5,
-                                      shadows: [
-                                        Shadow(
-                                          color: Color(0xFF00E5FF),
-                                          blurRadius: 14,
-                                        ),
-                                        Shadow(
-                                          color: Colors.black54,
-                                          offset: Offset(0, 2),
-                                          blurRadius: 4,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 30),
-
-                                  // Sound Toggle Row with 3D tactile switch
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 12,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.06),
-                                      borderRadius: BorderRadius.circular(20),
-                                      border: Border.all(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.12),
-                                        width: 1.2,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Container(
-                                              padding: const EdgeInsets.all(7),
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                color: (isSoundOn
-                                                        ? const Color(
-                                                            0xFF00E5FF)
-                                                        : Colors.grey)
-                                                    .withValues(alpha: 0.2),
-                                              ),
-                                              child: Icon(
-                                                isSoundOn
-                                                    ? Icons.volume_up_rounded
-                                                    : Icons.volume_off_rounded,
-                                                color: isSoundOn
-                                                    ? const Color(0xFF00E5FF)
-                                                    : Colors.white70,
-                                                size: 22,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 10),
-                                            const Text(
-                                              'Sound Effects',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w700,
-                                                letterSpacing: 0.2,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(width: 10),
-                                        _build3DToggleSwitch(
-                                          value: isSoundOn,
-                                          onChanged: _toggleSound,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-
-                                  const SizedBox(height: 24),
-
-                                  // 3D Log Out Button (Sunset Coral / Amber Gradient)
-                                  App3DButton(
-                                    text: 'LOG OUT',
-                                    icon: Icons.logout_rounded,
-                                    height: 50,
-                                    fontSize: 15,
-                                    borderRadius: 25.0,
-                                    width: double.infinity,
-                                    gradientColors: const [
-                                      Color(0xFFFF7043),
-                                      Color(0xFFD84315),
                                     ],
-                                    shadowColor: const Color(0xFF870000),
-                                    glowColor: const Color(0xFFFF7043),
-                                    textColor: Colors.white,
-                                    onPressed: () =>
-                                        _showLogoutConfirmationDialog(context),
                                   ),
-                                ],
-                              ),
+                                ),
+
+                                const Spacer(),
+
+                                // Center Settings Card
+                                Center(
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: isUltraNarrow ? 12.0 : 20.0,
+                                    ),
+                                    child: ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 380),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(32),
+                                        child: BackdropFilter(
+                                          filter: ImageFilter.blur(
+                                              sigmaX: 16, sigmaY: 16),
+                                          child: Container(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: isNarrow ? 16 : 20,
+                                              vertical: isShort ? 20 : 28,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.55),
+                                              borderRadius:
+                                                  BorderRadius.circular(32),
+                                              border: Border.all(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.20),
+                                                width: 1.5,
+                                              ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: const Color(0xFF00E5FF)
+                                                      .withValues(alpha: 0.15),
+                                                  blurRadius: 24,
+                                                  spreadRadius: 2,
+                                                ),
+                                                BoxShadow(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.5),
+                                                  blurRadius: 20,
+                                                  offset: const Offset(0, 10),
+                                                ),
+                                              ],
+                                            ),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                // Icon Badge
+                                                Container(
+                                                  width: isShort ? 56 : 68,
+                                                  height: isShort ? 56 : 68,
+                                                  decoration: BoxDecoration(
+                                                    shape: BoxShape.circle,
+                                                    gradient:
+                                                        const LinearGradient(
+                                                      colors: [
+                                                        Color(0xFF00E5FF),
+                                                        Color(0xFF0091EA)
+                                                      ],
+                                                      begin: Alignment.topLeft,
+                                                      end:
+                                                          Alignment.bottomRight,
+                                                    ),
+                                                    boxShadow: [
+                                                      BoxShadow(
+                                                        color: const Color(
+                                                                0xFF00E5FF)
+                                                            .withValues(
+                                                                alpha: 0.45),
+                                                        blurRadius: 18,
+                                                        spreadRadius: 2,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  child: Center(
+                                                    child: Icon(
+                                                      Icons.settings_rounded,
+                                                      color: const Color(
+                                                          0xFF021B2D),
+                                                      size: isShort ? 30 : 36,
+                                                    ),
+                                                  ),
+                                                ),
+
+                                                SizedBox(
+                                                    height: isShort ? 14 : 18),
+
+                                                FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Text(
+                                                    'SETTINGS',
+                                                    maxLines: 1,
+                                                    style: TextStyle(
+                                                      fontSize:
+                                                          isNarrow ? 22 : 26,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                      color: Colors.white,
+                                                      letterSpacing: 2.5,
+                                                      shadows: const [
+                                                        Shadow(
+                                                          color:
+                                                              Color(0xFF00E5FF),
+                                                          blurRadius: 14,
+                                                        ),
+                                                        Shadow(
+                                                          color: Colors.black54,
+                                                          offset: Offset(0, 2),
+                                                          blurRadius: 4,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+
+                                                SizedBox(
+                                                    height: isShort ? 20 : 28),
+
+                                                // Sound Toggle Row with 3D tactile switch
+                                                Container(
+                                                  padding: EdgeInsets.symmetric(
+                                                    horizontal:
+                                                        isNarrow ? 10 : 14,
+                                                    vertical:
+                                                        isNarrow ? 10 : 12,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.white
+                                                        .withValues(
+                                                            alpha: 0.06),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            20),
+                                                    border: Border.all(
+                                                      color: Colors.white
+                                                          .withValues(
+                                                              alpha: 0.12),
+                                                      width: 1.2,
+                                                    ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .spaceBetween,
+                                                    children: [
+                                                      Flexible(
+                                                        child: Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Container(
+                                                              padding:
+                                                                  EdgeInsets.all(
+                                                                      isNarrow
+                                                                          ? 6
+                                                                          : 7),
+                                                              decoration:
+                                                                  BoxDecoration(
+                                                                shape: BoxShape
+                                                                    .circle,
+                                                                color: (isSoundOn
+                                                                        ? const Color(
+                                                                            0xFF00E5FF)
+                                                                        : Colors
+                                                                            .grey)
+                                                                    .withValues(
+                                                                        alpha:
+                                                                            0.2),
+                                                              ),
+                                                              child: Icon(
+                                                                isSoundOn
+                                                                    ? Icons
+                                                                        .volume_up_rounded
+                                                                    : Icons
+                                                                        .volume_off_rounded,
+                                                                color: isSoundOn
+                                                                    ? const Color(
+                                                                        0xFF00E5FF)
+                                                                    : Colors
+                                                                        .white70,
+                                                                size: isNarrow
+                                                                    ? 19
+                                                                    : 22,
+                                                              ),
+                                                            ),
+                                                            SizedBox(
+                                                                width: isNarrow
+                                                                    ? 8
+                                                                    : 10),
+                                                            Flexible(
+                                                              child: FittedBox(
+                                                                fit: BoxFit
+                                                                    .scaleDown,
+                                                                alignment:
+                                                                    Alignment
+                                                                        .centerLeft,
+                                                                child: Text(
+                                                                  isUltraNarrow
+                                                                      ? 'Sound'
+                                                                      : 'Sound Effects',
+                                                                  maxLines: 1,
+                                                                  style:
+                                                                      TextStyle(
+                                                                    color: Colors
+                                                                        .white,
+                                                                    fontSize:
+                                                                        isNarrow
+                                                                            ? 13.5
+                                                                            : 15,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w700,
+                                                                    letterSpacing:
+                                                                        0.2,
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 8),
+                                                      Transform.scale(
+                                                        scale: isUltraNarrow
+                                                            ? 0.84
+                                                            : 1.0,
+                                                        alignment: Alignment
+                                                            .centerRight,
+                                                        child:
+                                                            _build3DToggleSwitch(
+                                                          value: isSoundOn,
+                                                          onChanged:
+                                                              _toggleSound,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+
+                                const Spacer(flex: 2),
+                              ],
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-
-                  const Spacer(flex: 2),
-                ],
+                  );
+                },
               ),
             ),
           ],

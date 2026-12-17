@@ -321,6 +321,18 @@ class _SplashPageState extends State<SplashPage>
 
   @override
   Widget build(BuildContext context) {
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final bool isUltraNarrow = screenSize.width < 310;
+    final bool isNarrow = screenSize.width < 360;
+    final bool isCompact = screenSize.height < 540;
+    final bool isShort = screenSize.height < 640;
+
+    final double logoSize = isCompact
+        ? 124
+        : (isShort ? 156 : (isUltraNarrow ? 156 : (isNarrow ? 180 : 210)));
+    final double logoPadding = isCompact ? 14 : (isShort ? 18 : 22);
+    final double spotlightSize = isNarrow ? 260 : 360;
+
     return Scaffold(
       body: BackgroundContainer(
         child: Stack(
@@ -344,13 +356,13 @@ class _SplashPageState extends State<SplashPage>
 
             // Radial Ambient Spotlight behind the logo
             Positioned(
-              top: MediaQuery.of(context).size.height * 0.16,
+              top: screenSize.height * 0.14,
               left: 0,
               right: 0,
               child: Center(
                 child: Container(
-                  width: 360,
-                  height: 360,
+                  width: spotlightSize,
+                  height: spotlightSize,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
@@ -373,251 +385,299 @@ class _SplashPageState extends State<SplashPage>
               accentColor: Color(0xFFFFD54F),
             ),
 
-            // 3. Main Center Content
+            // 3. Main Center Content (Responsive Single-Screen Fit + Scrollable on Short Screens)
             Positioned.fill(
               child: SafeArea(
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const SizedBox(height: 40),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isUltraNarrow ? 14 : 20,
+                        vertical: isCompact ? 12 : 20,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: (constraints.maxHeight -
+                                  (isCompact ? 24 : 40))
+                              .clamp(0.0, double.infinity),
+                        ),
+                        child: IntrinsicHeight(
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 460),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  const Spacer(),
 
-                      // Center: Animated Logo + 3D Loading Bar
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Pulsing 3D App Icon on Pearl White Glossy Badge (100% visible dark navy logo)
-                          ScaleTransition(
-                            scale: _scaleAnimation,
-                            child: Container(
-                              width: 210,
-                              height: 210,
-                              padding: const EdgeInsets.all(22),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: const LinearGradient(
-                                  colors: [
-                                    Color(0xFFFFFFFF),
-                                    Color(0xFFF4F7FB),
-                                    Color(0xFFE2E8F0),
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 3.5,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(0xFF00E5FF)
-                                        .withValues(alpha: 0.50),
-                                    blurRadius: 40,
-                                    spreadRadius: 6,
-                                  ),
-                                  BoxShadow(
-                                    color: const Color(0xFF7C4DFF)
-                                        .withValues(alpha: 0.35),
-                                    blurRadius: 28,
-                                    spreadRadius: 2,
-                                  ),
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.45),
-                                    blurRadius: 22,
-                                    offset: const Offset(0, 10),
-                                  ),
-                                ],
-                              ),
-                              child: ClipOval(
-                                child: Image.asset(
-                                  'assets/icon/icon.png',
-                                  fit: BoxFit.contain,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          const SizedBox(height: 28),
-
-                          // Brand Title
-                          const Text(
-                            'WORDIX',
-                            style: TextStyle(
-                              fontSize: 34,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                              letterSpacing: 4.0,
-                              shadows: [
-                                Shadow(
-                                  color: Color(0xFF00E5FF),
-                                  blurRadius: 20,
-                                ),
-                                Shadow(
-                                  color: Colors.black87,
-                                  offset: Offset(0, 3),
-                                  blurRadius: 6,
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          const SizedBox(height: 6),
-
-                          Text(
-                            'WORD SEARCH PUZZLE',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: const Color(0xFF80DEEA),
-                              letterSpacing: 3.5,
-                            ),
-                          ),
-
-                          const SizedBox(height: 38),
-
-                          // 3D Neon Loading Progress Bar Card
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(28),
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                              child: Container(
-                                width: 280,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 22,
-                                  vertical: 18,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.45),
-                                  borderRadius: BorderRadius.circular(28),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.20),
-                                    width: 1.4,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFF00E5FF)
-                                          .withValues(alpha: 0.15),
-                                      blurRadius: 20,
-                                      spreadRadius: 1,
-                                    ),
-                                  ],
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        const Text(
-                                          'LOADING...',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: 2.0,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${(_progress * 100).toInt()}%',
-                                          style: const TextStyle(
-                                            color: Color(0xFF00E5FF),
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w900,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 12),
-                                    // Track with Neon Gradient Bar
-                                    Container(
-                                      width: double.infinity,
-                                      height: 10,
+                                  // Animated Logo
+                                  ScaleTransition(
+                                    scale: _scaleAnimation,
+                                    child: Container(
+                                      width: logoSize,
+                                      height: logoSize,
+                                      padding: EdgeInsets.all(logoPadding),
                                       decoration: BoxDecoration(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(10),
+                                        shape: BoxShape.circle,
+                                        gradient: const LinearGradient(
+                                          colors: [
+                                            Color(0xFFFFFFFF),
+                                            Color(0xFFF4F7FB),
+                                            Color(0xFFE2E8F0),
+                                          ],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ),
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 3.5,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: const Color(0xFF00E5FF)
+                                                .withValues(alpha: 0.50),
+                                            blurRadius: 40,
+                                            spreadRadius: 6,
+                                          ),
+                                          BoxShadow(
+                                            color: const Color(0xFF7C4DFF)
+                                                .withValues(alpha: 0.35),
+                                            blurRadius: 28,
+                                            spreadRadius: 2,
+                                          ),
+                                          BoxShadow(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.45),
+                                            blurRadius: 22,
+                                            offset: const Offset(0, 10),
+                                          ),
+                                        ],
                                       ),
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: FractionallySizedBox(
-                                          widthFactor: _progress,
-                                          child: Container(
-                                            decoration: BoxDecoration(
-                                              gradient: const LinearGradient(
-                                                colors: [
-                                                  Color(0xFF00E5FF),
-                                                  Color(0xFF00E676),
+                                      child: ClipOval(
+                                        child: Image.asset(
+                                          'assets/icon/icon.png',
+                                          fit: BoxFit.contain,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+
+                                  SizedBox(height: isCompact ? 14 : 24),
+
+                                  // Brand Title
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'WORDIX',
+                                      style: TextStyle(
+                                        fontSize: isCompact
+                                            ? 26
+                                            : (isNarrow ? 30 : 34),
+                                        fontWeight: FontWeight.w900,
+                                        color: Colors.white,
+                                        letterSpacing: 4.0,
+                                        shadows: const [
+                                          Shadow(
+                                            color: Color(0xFF00E5FF),
+                                            blurRadius: 20,
+                                          ),
+                                          Shadow(
+                                            color: Colors.black87,
+                                            offset: Offset(0, 3),
+                                            blurRadius: 6,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+
+                                  const SizedBox(height: 6),
+
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'WORD SEARCH PUZZLE',
+                                      style: TextStyle(
+                                        fontSize: isNarrow ? 11.5 : 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: const Color(0xFF80DEEA),
+                                        letterSpacing: isNarrow ? 2.6 : 3.5,
+                                      ),
+                                    ),
+                                  ),
+
+                                  SizedBox(height: isCompact ? 18 : 32),
+
+                                  // 3D Neon Loading Progress Bar Card
+                                  ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 280),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(28),
+                                      child: BackdropFilter(
+                                        filter: ImageFilter.blur(
+                                            sigmaX: 14, sigmaY: 14),
+                                        child: Container(
+                                          width: double.infinity,
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: isNarrow ? 18 : 22,
+                                            vertical: isCompact ? 14 : 18,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.45),
+                                            borderRadius:
+                                                BorderRadius.circular(28),
+                                            border: Border.all(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.20),
+                                              width: 1.4,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: const Color(0xFF00E5FF)
+                                                    .withValues(alpha: 0.15),
+                                                blurRadius: 20,
+                                                spreadRadius: 1,
+                                              ),
+                                            ],
+                                          ),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
+                                                children: [
+                                                  const Text(
+                                                    'LOADING...',
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                      letterSpacing: 2.0,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    '${(_progress * 100).toInt()}%',
+                                                    style: const TextStyle(
+                                                      color: Color(0xFF00E5FF),
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                    ),
+                                                  ),
                                                 ],
                                               ),
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: const Color(0xFF00E5FF)
-                                                      .withValues(alpha: 0.6),
-                                                  blurRadius: 8,
+                                              const SizedBox(height: 12),
+                                              // Track with Neon Gradient Bar
+                                              Container(
+                                                width: double.infinity,
+                                                height: 10,
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.12),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
                                                 ),
-                                              ],
+                                                child: Align(
+                                                  alignment:
+                                                      Alignment.centerLeft,
+                                                  child: FractionallySizedBox(
+                                                    widthFactor: _progress,
+                                                    child: Container(
+                                                      decoration: BoxDecoration(
+                                                        gradient:
+                                                            const LinearGradient(
+                                                          colors: [
+                                                            Color(0xFF00E5FF),
+                                                            Color(0xFF00E676),
+                                                          ],
+                                                        ),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(10),
+                                                        boxShadow: [
+                                                          BoxShadow(
+                                                            color: const Color(
+                                                                    0xFF00E5FF)
+                                                                .withValues(
+                                                                    alpha: 0.6),
+                                                            blurRadius: 8,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+
+                                  const Spacer(),
+                                  SizedBox(height: isCompact ? 12 : 18),
+
+                                  // Bottom Company Badge
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(18),
+                                    child: BackdropFilter(
+                                      filter: ImageFilter.blur(
+                                          sigmaX: 10, sigmaY: 10),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.45),
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                          border: Border.all(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.15),
+                                            width: 1,
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.4),
+                                              blurRadius: 12,
+                                              offset: const Offset(0, 4),
+                                            ),
+                                          ],
+                                        ),
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            "WebEarl Technologies Pvt Ltd",
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: isNarrow ? 11.5 : 13,
+                                              color: const Color(0xFFFFD54F),
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 1.1,
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      // Bottom Company Badge
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 24),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(18),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.45),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.15),
-                                  width: 1,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.4),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
                                   ),
                                 ],
-                              ),
-                              child: const Text(
-                                "WebEarl Technologies Pvt Ltd",
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: Color(0xFFFFD54F),
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.1,
-                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             ),

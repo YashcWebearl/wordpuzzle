@@ -1,9 +1,48 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:word_puzzle/services/daily_service.dart';
+
+/// Shared floating SnackBar shown after earning coins from a rewarded ad.
+void showAdRewardSnackBar(BuildContext context, int rewardCoins) {
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFF1E033A),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+        duration: const Duration(seconds: 3),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(
+            color: Color(0xFFFFD700),
+            width: 1.6,
+          ),
+        ),
+        content: Row(
+          children: [
+            const Text('🪙', style: TextStyle(fontSize: 22)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '🎉 +$rewardCoins Arcade Coins Added!',
+                style: GoogleFonts.outfit(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+}
 
 class AdPlaybackPage extends StatefulWidget {
   final VoidCallback onAdComplete;
@@ -23,6 +62,7 @@ class AdPlaybackPage extends StatefulWidget {
 
 class _AdPlaybackPageState extends State<AdPlaybackPage> {
   RewardedInterstitialAd? _rewardedInterstitialAd;
+  Timer? _timeoutTimer;
   bool _isAdLoaded = false;
   bool _isRewardEarned = false;
   bool _hasClosed = false;
@@ -47,6 +87,7 @@ class _AdPlaybackPageState extends State<AdPlaybackPage> {
   void _finishAndClose({bool isError = false}) async {
     if (_hasClosed) return;
     _hasClosed = true;
+    _timeoutTimer?.cancel();
 
     if (mounted) {
       Navigator.pop(context);
@@ -76,6 +117,21 @@ class _AdPlaybackPageState extends State<AdPlaybackPage> {
   }
 
   void _loadAndShowAd() async {
+    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (widget.isRewardAd) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Ads are not supported on this platform.'),
+            ),
+          );
+        }
+        _finishAndClose(isError: true);
+      });
+      return;
+    }
+
     try {
       var connectivityResult = await (Connectivity().checkConnectivity());
       if (connectivityResult.contains(ConnectivityResult.none)) {
@@ -91,12 +147,19 @@ class _AdPlaybackPageState extends State<AdPlaybackPage> {
       print('Connectivity check failed: $e');
     }
 
+    _timeoutTimer = Timer(const Duration(seconds: 15), () {
+      if (!_isAdLoaded && !_hasClosed) {
+        _finishAndClose(isError: true);
+      }
+    });
+
     RewardedInterstitialAd.load(
       adUnitId: _adUnitId,
       request: const AdRequest(),
       rewardedInterstitialAdLoadCallback: RewardedInterstitialAdLoadCallback(
         onAdLoaded: (RewardedInterstitialAd ad) {
-          if (!mounted) {
+          _timeoutTimer?.cancel();
+          if (!mounted || _hasClosed) {
             ad.dispose();
             return;
           }
@@ -143,6 +206,7 @@ class _AdPlaybackPageState extends State<AdPlaybackPage> {
 
   @override
   void dispose() {
+    _timeoutTimer?.cancel();
     _rewardedInterstitialAd?.dispose();
     super.dispose();
   }
@@ -157,44 +221,8 @@ class _AdPlaybackPageState extends State<AdPlaybackPage> {
       child: SafeArea(
         child: Scaffold(
           backgroundColor: Colors.black.withValues(alpha: 0.8),
-          body: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
-              child: Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFAEEA00), Color(0xFF64DD17)],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Loading Ad...',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'Pridi',
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    if (!_isAdLoaded)
-                      const CircularProgressIndicator(color: Colors.white),
-                    if (_isAdLoaded)
-                      const Text(
-                        'Ad is loading. Please wait...',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    const SizedBox(height: 20),
-                  ],
-                ),
-              ),
-            ),
+          body: const Center(
+            child: CircularProgressIndicator(color: Colors.white),
           ),
         ),
       ),

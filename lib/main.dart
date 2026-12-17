@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:provider/provider.dart';
 import 'package:word_puzzle/view/splash_page.dart';
+import 'package:word_puzzle/view/terms_policy_screen.dart';
 import 'package:word_puzzle/widget/coin_service.dart';
 import 'package:word_puzzle/widget/get_level.dart';
 import 'package:word_puzzle/widget/sound.dart';
@@ -20,6 +22,15 @@ Future<void> main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.light,
+  ));
 
   print('sound fetch');
   await AudioHelper().initialize();
@@ -33,11 +44,14 @@ Future<void> main() async {
   final coinProvider = CoinProvider();
   await coinProvider.initialize();
 
-  MobileAds.instance.initialize();
-  if (kDebugMode) {
-    MobileAds.instance.updateRequestConfiguration(
-      RequestConfiguration(testDeviceIds: ['850145C6E96CF0D0E51D14B6F80E9C32']),
-    );
+  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+    MobileAds.instance.initialize();
+    if (kDebugMode) {
+      MobileAds.instance.updateRequestConfiguration(
+        RequestConfiguration(
+            testDeviceIds: ['850145C6E96CF0D0E51D14B6F80E9C32']),
+      );
+    }
   }
 
   PlatformDispatcher.instance.onError = (error, stack) {
@@ -96,14 +110,37 @@ class _WordSearchAppState extends State<WordSearchApp> {
         // ToastService.init(context);
         return MaterialApp(
           navigatorKey: TopTaskSnackBar.navigatorKey,
+          scrollBehavior: const _AppScrollBehavior(),
           title: 'Word Search Puzzle',
           debugShowCheckedModeBanner: false,
+          builder: (context, child) {
+            return ColoredBox(
+              color: const Color(0xFF000814),
+              child: SafeArea(
+                top: false,
+                bottom: true,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            );
+          },
           home: const SplashPage(),
           // home: const TermsAndPolicyScreen(policyType: 'terms_conditions',),
         );
       },
     );
   }
+}
+
+class _AppScrollBehavior extends MaterialScrollBehavior {
+  const _AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+      };
 }
 
 

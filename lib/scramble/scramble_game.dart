@@ -50,6 +50,7 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
 
   // Flying word animation state
   bool _isWordFlying = false;
+  int _pendingVisualCoins = 0;
   String _flyingWordText = '';
   Offset _flyingWordStart = Offset.zero;
   Offset _flyingWordEnd = Offset.zero;
@@ -208,33 +209,7 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
         .animate(_kittyAnimController);
 
     _loadLevel(widget.level);
-
-    // Wordix-style interstitial ad after every 4 games
-    Prefs.incrementPlayCount().then((count) {
-      if (!mounted) return;
-      if (count % 4 == 0 && count != 0) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            _gameTimer?.cancel();
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => AdPlaybackPage(
-                  isRewardAd: false,
-                  onAdComplete: () {},
-                ),
-              ),
-            ).then((_) {
-              if (mounted && !_isGameOver) {
-                _startTimer();
-              }
-            });
-          }
-        });
-      } else {
-        _startTimer();
-      }
-    });
+    _startTimer();
   }
 
   @override
@@ -338,174 +313,197 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
       builder: (dialogContext) => PopScope(
         canPop: false,
         child: StatefulBuilder(
-          builder: (context, setDialogState) => Dialog(
-          backgroundColor: Colors.transparent,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(30),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                padding: const EdgeInsets.all(26),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1B0733).withValues(alpha: 0.92),
+          builder: (context, setDialogState) {
+            final double screenWidth = MediaQuery.sizeOf(context).width;
+            final double screenHeight = MediaQuery.sizeOf(context).height;
+            final bool isNarrow = screenWidth < 360;
+            final bool isShort = screenHeight < 560;
+            final bool stackButtons = screenWidth < 340;
+            final double artSize = isShort ? 105.0 : (isNarrow ? 125.0 : 150.0);
+
+            final giveUpBtn = App3DButton.amber(
+              text: 'GIVE UP',
+              height: 46,
+              fontSize: 14,
+              width: double.infinity,
+              onPressed: isRetrying
+                  ? null
+                  : () {
+                      Navigator.pop(dialogContext);
+                      final movesUsed =
+                          math.max(0, _totalMoves - _remainingMoves);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => AdPlaybackPage(
+                            isRewardAd: false,
+                            onAdComplete: () {
+                              if (!mounted) return;
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ScrambleSuccessScreen(
+                                    level: widget.level,
+                                    isWin: false,
+                                    coinsEarned: 0,
+                                    movesUsed: movesUsed,
+                                    alreadyCredited: true,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      );
+                    },
+            );
+
+            final retryBtn = App3DButton.green(
+              text: 'RETRY',
+              height: 46,
+              fontSize: 14,
+              width: double.infinity,
+              isLoading: isRetrying,
+              onPressed: isRetrying
+                  ? null
+                  : () async {
+                      final coinProvider = Provider.of<CoinProvider>(
+                        context,
+                        listen: false,
+                      );
+                      setDialogState(() => isRetrying = true);
+
+                      try {
+                        final connectivity =
+                            await Connectivity().checkConnectivity();
+                        if (connectivity.contains(ConnectivityResult.none)) {
+                          Fluttertoast.showToast(msg: "You're offline");
+                          setDialogState(() => isRetrying = false);
+                          return;
+                        }
+
+                        if (coinProvider.coins < 4) {
+                          setDialogState(() => isRetrying = false);
+                          _showInsufficientCoinsDialog();
+                          return;
+                        }
+
+                        // Smooth spinner delay matching Crossword & Wordix so circular indicator is visible
+                        await Future.delayed(const Duration(milliseconds: 350));
+                        await coinProvider.undoCoins(4);
+                        AudioHelper().playMoneySound();
+                        Fluttertoast.showToast(
+                          msg: "4 coins deducted to retry",
+                        );
+
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        _restartLevel();
+                      } catch (e) {
+                        debugPrint("Retry error: $e");
+                        if (dialogContext.mounted) {
+                          setDialogState(() => isRetrying = false);
+                        }
+                      }
+                    },
+            );
+
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: EdgeInsets.symmetric(
+                horizontal: isNarrow ? 16 : 24,
+                vertical: 20,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: ClipRRect(
                   borderRadius: BorderRadius.circular(30),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    width: 1.5,
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      padding: EdgeInsets.all(isNarrow ? 18 : 26),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1B0733).withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          width: 1.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            blurRadius: 18,
+                          ),
+                        ],
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                reason == 'time'
+                                    ? "TIME'S UP!"
+                                    : "OUT OF MOVES!",
+                                maxLines: 1,
+                                style: GoogleFonts.fredoka(
+                                  fontSize: isNarrow ? 22 : 26,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: isShort ? 10 : 16),
+                            Image.asset(
+                              reason == 'time'
+                                  ? 'assets/time_out.png'
+                                  : 'assets/out_of_moves.png',
+                              width: artSize,
+                              height: artSize,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => Icon(
+                                reason == 'time'
+                                    ? Icons.timer_off_rounded
+                                    : Icons.touch_app_rounded,
+                                size: artSize * 0.6,
+                                color: const Color(0xFFFF5252),
+                              ),
+                            ),
+                            SizedBox(height: isShort ? 8 : 14),
+                            Text(
+                              "Would you like to try again?",
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: isNarrow ? 13.5 : 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            SizedBox(height: isShort ? 16 : 24),
+                            if (stackButtons) ...[
+                              retryBtn,
+                              const SizedBox(height: 10),
+                              giveUpBtn,
+                            ] else
+                              Row(
+                                children: [
+                                  Expanded(child: giveUpBtn),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: retryBtn),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      blurRadius: 18,
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      reason == 'time' ? "TIME'S UP!" : "OUT OF MOVES!",
-                      style: GoogleFonts.fredoka(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Image.asset(
-                      reason == 'time'
-                          ? 'assets/time_out.png'
-                          : 'assets/out_of_moves.png',
-                      width: 150,
-                      height: 150,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Icon(
-                        reason == 'time'
-                            ? Icons.timer_off_rounded
-                            : Icons.touch_app_rounded,
-                        size: 90,
-                        color: const Color(0xFFFF5252),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      "Would you like to try again?",
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: App3DButton.amber(
-                            text: 'GIVE UP',
-                            height: 46,
-                            fontSize: 14,
-                            onPressed: isRetrying
-                                ? null
-                                : () {
-                                    Navigator.pop(dialogContext);
-                                    final movesUsed = math.max(
-                                        0, _totalMoves - _remainingMoves);
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => AdPlaybackPage(
-                                          isRewardAd: false,
-                                          onAdComplete: () {
-                                            if (!mounted) return;
-                                            Navigator.pushReplacement(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (_) =>
-                                                    ScrambleSuccessScreen(
-                                                  level: widget.level,
-                                                  isWin: false,
-                                                  coinsEarned: 0,
-                                                  movesUsed: movesUsed,
-                                                  alreadyCredited: true,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                    );
-                                  },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: App3DButton.green(
-                            text: 'RETRY',
-                            height: 46,
-                            fontSize: 14,
-                            isLoading: isRetrying,
-                            onPressed: isRetrying
-                                ? null
-                                : () async {
-                                    final coinProvider =
-                                        Provider.of<CoinProvider>(
-                                      context,
-                                      listen: false,
-                                    );
-                                    setDialogState(() => isRetrying = true);
-
-                                    try {
-                                      final connectivity = await Connectivity()
-                                          .checkConnectivity();
-                                      if (connectivity
-                                          .contains(ConnectivityResult.none)) {
-                                        Fluttertoast.showToast(
-                                            msg: "You're offline");
-                                        setDialogState(
-                                            () => isRetrying = false);
-                                        return;
-                                      }
-
-                                      if (coinProvider.coins < 4) {
-                                        setDialogState(
-                                            () => isRetrying = false);
-                                        _showInsufficientCoinsDialog();
-                                        return;
-                                      }
-
-                                      // Smooth spinner delay matching Crossword & Wordix so circular indicator is visible
-                                      await Future.delayed(
-                                          const Duration(milliseconds: 350));
-                                      await coinProvider.undoCoins(4);
-                                      AudioHelper().playMoneySound();
-                                      Fluttertoast.showToast(
-                                        msg: "4 coins deducted to retry",
-                                      );
-
-                                      if (!dialogContext.mounted) return;
-                                      Navigator.pop(dialogContext);
-                                      _restartLevel();
-                                    } catch (e) {
-                                      debugPrint("Retry error: $e");
-                                      if (dialogContext.mounted) {
-                                        setDialogState(
-                                            () => isRetrying = false);
-                                      }
-                                    }
-                                  },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
-      ),
     ),
     ).then((_) {
       _isGameOverDialogShowing = false;
@@ -819,6 +817,9 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
       final movesUsed = math.max(0, _totalMoves - _remainingMoves);
 
       // Credit coins and save level immediately before delay/Ad so early exit never loses progress
+      if (mounted) {
+        setState(() => _pendingVisualCoins = 3);
+      }
       Provider.of<CoinProvider>(context, listen: false)
           .addCoins(3, isWinner: false, instant: true);
       ScrambleLevelService.completeLevel(widget.level, stars: 3);
@@ -901,108 +902,133 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
     showDialog(
       context: context,
       barrierDismissible: true,
-      builder: (context) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              padding: const EdgeInsets.all(30),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1B0733).withValues(alpha: 0.90),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  width: 1.5,
+      builder: (dialogContext) {
+        final double screenWidth = MediaQuery.sizeOf(dialogContext).width;
+        final bool isNarrow = screenWidth < 360;
+        final bool stackButtons = screenWidth < 340;
+
+        final coinsBtn = App3DButton.amber(
+          text: actionType == 'shuffle' ? '5 COINS' : '10 COINS',
+          height: 46,
+          fontSize: 13,
+          width: double.infinity,
+          onPressed: () {
+            Navigator.pop(dialogContext);
+            onConfirm();
+          },
+        );
+
+        final watchAdBtn = App3DButton.cyan(
+          text: 'WATCH AD',
+          height: 46,
+          fontSize: 13,
+          width: double.infinity,
+          onPressed: () {
+            _isWatchingAd = true;
+            Navigator.pop(dialogContext);
+            _gameTimer?.cancel();
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => AdPlaybackPage(
+                  isRewardAd: true,
+                  onAdComplete: () {
+                    if (actionType == 'extra_move') {
+                      _addExtraMove(useCoins: false);
+                    } else if (actionType == 'shuffle') {
+                      _performShuffle(useCoins: false);
+                    } else {
+                      _useHint(useCoins: false);
+                    }
+                  },
                 ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    actionType == 'extra_move'
-                        ? 'EXTRA MOVE'
-                        : actionType == 'shuffle'
-                            ? 'SHUFFLE LETTERS'
-                            : 'GET HINT',
-                    style: GoogleFonts.fredoka(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
+            ).then((_) {
+              _isWatchingAd = false;
+              if (mounted && !_isGameOver) {
+                _startTimer();
+              }
+            });
+          },
+        );
+
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16 : 24,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: Container(
+                  padding: EdgeInsets.all(isNarrow ? 20 : 28),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1B0733).withValues(alpha: 0.90),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      width: 1.5,
                     ),
                   ),
-                  const SizedBox(height: 15),
-                  Text(
-                    actionType == 'extra_move'
-                        ? 'Use 10 coins or watch an ad to get 2 extra moves.'
-                        : actionType == 'shuffle'
-                            ? 'Use 5 coins or watch an ad to shuffle letter tiles.'
-                            : 'Use 10 coins or watch an ad to solve an unsolved word.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 15,
-                      color: Colors.white.withValues(alpha: 0.9),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            actionType == 'extra_move'
+                                ? 'EXTRA MOVE'
+                                : actionType == 'shuffle'
+                                    ? 'SHUFFLE LETTERS'
+                                    : 'GET HINT',
+                            maxLines: 1,
+                            style: GoogleFonts.fredoka(
+                              fontSize: isNarrow ? 21 : 24,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: isNarrow ? 12 : 15),
+                        Text(
+                          actionType == 'extra_move'
+                              ? 'Use 10 coins or watch an ad to get 2 extra moves.'
+                              : actionType == 'shuffle'
+                                  ? 'Use 5 coins or watch an ad to shuffle letter tiles.'
+                                  : 'Use 10 coins or watch an ad to solve an unsolved word.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: isNarrow ? 14 : 15,
+                            color: Colors.white.withValues(alpha: 0.9),
+                          ),
+                        ),
+                        SizedBox(height: isNarrow ? 20 : 28),
+                        if (stackButtons) ...[
+                          coinsBtn,
+                          const SizedBox(height: 10),
+                          watchAdBtn,
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: coinsBtn),
+                              const SizedBox(width: 12),
+                              Expanded(child: watchAdBtn),
+                            ],
+                          ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 30),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: App3DButton.amber(
-                          text:
-                              actionType == 'shuffle' ? '5 COINS' : '10 COINS',
-                          height: 46,
-                          fontSize: 13,
-                          onPressed: () {
-                            Navigator.pop(context);
-                            onConfirm();
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: App3DButton.cyan(
-                          text: 'WATCH AD',
-                          height: 46,
-                          fontSize: 13,
-                          onPressed: () {
-                            _isWatchingAd = true;
-                            Navigator.pop(context);
-                            _gameTimer?.cancel();
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => AdPlaybackPage(
-                                  isRewardAd: true,
-                                  onAdComplete: () {
-                                    if (actionType == 'extra_move') {
-                                      _addExtraMove(useCoins: false);
-                                    } else if (actionType == 'shuffle') {
-                                      _performShuffle(useCoins: false);
-                                    } else {
-                                      _useHint(useCoins: false);
-                                    }
-                                  },
-                                ),
-                              ),
-                            ).then((_) {
-                              _isWatchingAd = false;
-                              if (mounted && !_isGameOver) {
-                                _startTimer();
-                              }
-                            });
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     ).then((_) {
       if (mounted && !_isGameOver && !_isWatchingAd) {
         _startTimer();
@@ -1014,146 +1040,175 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        contentPadding: EdgeInsets.zero,
-        content: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: Container(
-              padding: const EdgeInsets.all(26),
-              decoration: BoxDecoration(
-                color: const Color(0xFF230D42).withValues(alpha: 0.95),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: const Color(0xFFD500F9).withValues(alpha: 0.4),
-                  width: 2,
+      builder: (dialogCtx) {
+        final double screenWidth = MediaQuery.sizeOf(dialogCtx).width;
+        final bool isNarrow = screenWidth < 360;
+        final bool stackButtons = screenWidth < 340;
+
+        final returnBtn = App3DButton(
+          height: 48,
+          width: double.infinity,
+          color: const Color(0xFF4A148C),
+          topHighlightColor: const Color(0xFF7B1FA2),
+          shadowColor: const Color(0xFF1E0338),
+          onPressed: () => Navigator.pop(dialogCtx),
+          child: Text(
+            'RETURN',
+            style: GoogleFonts.fredoka(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: Colors.white70,
+            ),
+          ),
+        );
+
+        final watchAdBtn = App3DButton(
+          height: 48,
+          width: double.infinity,
+          color: const Color(0xFFAB47BC),
+          topHighlightColor: const Color(0xFFCE93D8),
+          shadowColor: const Color(0xFF4A148C),
+          onPressed: () {
+            Navigator.pop(dialogCtx);
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => AdPlaybackPage(
+                  isRewardAd: true,
+                  onAdComplete: () {
+                    Provider.of<CoinProvider>(context, listen: false)
+                        .addCoins(5);
+                  },
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFFD500F9).withValues(alpha: 0.2),
-                    blurRadius: 30,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFFFD700), Color(0xFFFF9100)],
-                      ),
-                      border: Border.all(color: Colors.white, width: 2),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFFD500F9).withValues(alpha: 0.5),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.monetization_on_rounded,
-                      color: Colors.white,
-                      size: 36,
-                    ),
+            );
+          },
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.ondemand_video_rounded,
+                    color: Colors.white, size: 16),
+                const SizedBox(width: 6),
+                Text(
+                  '+5 COINS',
+                  style: GoogleFonts.fredoka(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
                   ),
-                  const SizedBox(height: 18),
-                  Text(
-                    'NOT ENOUGH COINS!',
-                    style: GoogleFonts.fredoka(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      letterSpacing: 1,
+                ),
+              ],
+            ),
+          ),
+        );
+
+        return AlertDialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16 : 24,
+            vertical: 24,
+          ),
+          contentPadding: EdgeInsets.zero,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                child: Container(
+                  padding: EdgeInsets.all(isNarrow ? 20 : 26),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF230D42).withValues(alpha: 0.95),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: const Color(0xFFD500F9).withValues(alpha: 0.4),
+                      width: 2,
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'You need 4 coins to continue or retry.\nWatch a quick ad to claim free bonus coins!',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.nunito(
-                      fontSize: 14,
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: App3DButton(
-                          height: 48,
-                          color: const Color(0xFF4A148C),
-                          topHighlightColor: const Color(0xFF7B1FA2),
-                          shadowColor: const Color(0xFF1E0338),
-                          onPressed: () => Navigator.pop(dialogCtx),
-                          child: Text(
-                            'RETURN',
-                            style: GoogleFonts.fredoka(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white70,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: App3DButton(
-                          height: 48,
-                          color: const Color(0xFFAB47BC),
-                          topHighlightColor: const Color(0xFFCE93D8),
-                          shadowColor: const Color(0xFF4A148C),
-                          onPressed: () {
-                            Navigator.pop(dialogCtx);
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => AdPlaybackPage(
-                                  isRewardAd: true,
-                                  onAdComplete: () {
-                                    Provider.of<CoinProvider>(context,
-                                            listen: false)
-                                        .addCoins(5);
-                                  },
-                                ),
-                              ),
-                            );
-                          },
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.ondemand_video_rounded,
-                                  color: Colors.white, size: 16),
-                              const SizedBox(width: 6),
-                              Text(
-                                '+5 COINS',
-                                style: GoogleFonts.fredoka(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFD500F9).withValues(alpha: 0.2),
+                        blurRadius: 30,
+                        offset: const Offset(0, 10),
                       ),
                     ],
                   ),
-                ],
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: isNarrow ? 54 : 64,
+                          height: isNarrow ? 54 : 64,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFFFD700), Color(0xFFFF9100)],
+                            ),
+                            border: Border.all(color: Colors.white, width: 2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFD500F9)
+                                    .withValues(alpha: 0.5),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            Icons.monetization_on_rounded,
+                            color: Colors.white,
+                            size: isNarrow ? 30 : 36,
+                          ),
+                        ),
+                        SizedBox(height: isNarrow ? 14 : 18),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'NOT ENOUGH COINS!',
+                            maxLines: 1,
+                            style: GoogleFonts.fredoka(
+                              fontSize: isNarrow ? 19 : 22,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'You need 4 coins to continue or retry.\nWatch a quick ad to claim free bonus coins!',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.nunito(
+                            fontSize: isNarrow ? 13 : 14,
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(height: isNarrow ? 18 : 24),
+                        if (stackButtons) ...[
+                          watchAdBtn,
+                          const SizedBox(height: 10),
+                          returnBtn,
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: returnBtn),
+                              const SizedBox(width: 12),
+                              Expanded(child: watchAdBtn),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -1573,90 +1628,115 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
 
     showDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: Container(
-              padding: const EdgeInsets.all(26),
-              decoration: BoxDecoration(
-                color: const Color(0xFF230D42).withValues(alpha: 0.94),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  width: 1.5,
-                ),
+      builder: (ctx) {
+        final double screenWidth = MediaQuery.sizeOf(ctx).width;
+        final bool isNarrow = screenWidth < 360;
+        final bool stackButtons = screenWidth < 340;
+
+        final resumeBtn = App3DButton.green(
+          text: 'RESUME',
+          height: 44,
+          fontSize: 14,
+          width: double.infinity,
+          borderRadius: 22.0,
+          onPressed: () => Navigator.pop(ctx),
+        );
+
+        final menuBtn = App3DButton(
+          text: 'MENU',
+          height: 44,
+          fontSize: 14,
+          width: double.infinity,
+          borderRadius: 22.0,
+          gradientColors: const [
+            Color(0xFFFF5252),
+            Color(0xFFC62828),
+          ],
+          shadowColor: const Color(0xFF8E0000),
+          glowColor: const Color(0xFFFF5252),
+          onPressed: () {
+            _gameTimer?.cancel();
+            Navigator.pop(ctx);
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const ScrambleHomeScreen(),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'PAUSE GAME?',
-                    style: GoogleFonts.fredoka(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      letterSpacing: 1.5,
+              (route) => route.isFirst,
+            );
+          },
+        );
+
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16 : 24,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  padding: EdgeInsets.all(isNarrow ? 20 : 26),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF230D42).withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.25),
+                      width: 1.5,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Do you want to return to the Word Scramble menu?',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 14,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'PAUSE GAME?',
+                            maxLines: 1,
+                            style: GoogleFonts.fredoka(
+                              fontSize: isNarrow ? 20 : 22,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                              letterSpacing: 1.5,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Do you want to return to the Word Scramble menu?',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.8),
+                            fontSize: isNarrow ? 13 : 14,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        if (stackButtons) ...[
+                          resumeBtn,
+                          const SizedBox(height: 10),
+                          menuBtn,
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: resumeBtn),
+                              const SizedBox(width: 12),
+                              Expanded(child: menuBtn),
+                            ],
+                          ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: App3DButton.green(
-                          text: 'RESUME',
-                          height: 44,
-                          fontSize: 14,
-                          borderRadius: 22.0,
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: App3DButton(
-                          text: 'MENU',
-                          height: 44,
-                          fontSize: 14,
-                          borderRadius: 22.0,
-                          gradientColors: const [
-                            Color(0xFFFF5252),
-                            Color(0xFFC62828),
-                          ],
-                          shadowColor: const Color(0xFF8E0000),
-                          glowColor: const Color(0xFFFF5252),
-                          onPressed: () {
-                            _gameTimer?.cancel();
-                            Navigator.pop(ctx);
-                            Navigator.pushAndRemoveUntil(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    const ScrambleHomeScreen(),
-                              ),
-                              (route) => route.isFirst,
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     ).then((_) {
       if (mounted && !_isGameOver) {
         _startTimer();
@@ -1664,7 +1744,7 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
     });
   }
 
-  Widget _buildTimerBadge() {
+  Widget _buildTimerBadge({bool isCompact = false}) {
     final isLowTime = _timeLeft <= 15;
     final ringColor =
         isLowTime ? const Color(0xFFFF5252) : const Color(0xFF00E5FF);
@@ -1672,8 +1752,11 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
     final seconds = (_timeLeft % 60).toString().padLeft(2, '0');
 
     return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      height: isCompact ? 34 : 38,
+      padding: EdgeInsets.symmetric(
+        horizontal: isCompact ? 10 : 14,
+        vertical: isCompact ? 4 : 6,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFF0F3057).withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(20),
@@ -1695,14 +1778,14 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
           Icon(
             Icons.timer_outlined,
             color: ringColor,
-            size: 18,
+            size: isCompact ? 16 : 18,
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: isCompact ? 4 : 6),
           Text(
             "$minutes:$seconds",
             style: TextStyle(
               color: isLowTime ? const Color(0xFFFF5252) : Colors.white,
-              fontSize: 14.5,
+              fontSize: isCompact ? 12.5 : 14.5,
               fontWeight: FontWeight.w900,
               letterSpacing: 0.8,
             ),
@@ -1712,14 +1795,17 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
     );
   }
 
-  Widget _buildMovesBadge() {
+  Widget _buildMovesBadge({bool isCompact = false}) {
     final isLowMoves = _remainingMoves <= 3;
     final ringColor =
         isLowMoves ? const Color(0xFFFF5252) : const Color(0xFFFFD700);
 
     return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      height: isCompact ? 34 : 38,
+      padding: EdgeInsets.symmetric(
+        horizontal: isCompact ? 10 : 14,
+        vertical: isCompact ? 4 : 6,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFF0F3057).withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(20),
@@ -1741,14 +1827,14 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
           Icon(
             Icons.touch_app_rounded,
             color: ringColor,
-            size: 18,
+            size: isCompact ? 16 : 18,
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: isCompact ? 4 : 6),
           Text(
             "Moves: $_remainingMoves",
             style: TextStyle(
               color: isLowMoves ? const Color(0xFFFF5252) : Colors.white,
-              fontSize: 14.5,
+              fontSize: isCompact ? 12.5 : 14.5,
               fontWeight: FontWeight.w900,
               letterSpacing: 0.5,
             ),
@@ -1836,8 +1922,10 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
 
   @override
   Widget build(BuildContext context) {
-    final double screenWidth = MediaQuery.of(context).size.width;
+    final double screenWidth = MediaQuery.sizeOf(context).width;
+    final bool isUltraNarrow = screenWidth < 310;
     final bool isNarrow = screenWidth < 360;
+    final bool isNarrowTop = screenWidth < 380;
 
     return PopScope(
       canPop: false,
@@ -1851,134 +1939,199 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
           child: Stack(
             children: [
               SafeArea(
-                child: Column(
-                  children: [
-                    // 1. Top HUD Bar (< Level X, Coins, Hint & Extra Moves)
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isNarrow ? 10.0 : 16.0,
-                        vertical: 6.0,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          // Left: 3D Back + Level Button
-                          App3DButton(
-                            height: isNarrow ? 38 : 44,
-                            borderRadius: 22.0,
-                            depth: 3.5,
-                            gradientColors: const [
-                              Color(0xFF0F3057),
-                              Color(0xFF00587A),
-                            ],
-                            shadowColor: const Color(0xFF002238),
-                            glowColor: const Color(0xFF00E5FF),
-                            onPressed: _showExitConfirmationDialog,
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: isNarrow ? 8 : 10,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.arrow_back_rounded,
-                                    color: Colors.white,
-                                    size: isNarrow ? 18.0 : 20.0,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 550),
+                    child: Column(
+                      children: [
+                        // 1. Top HUD Bar (< Level X, Coins, Hint & Extra Moves)
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isUltraNarrow
+                                ? 8.0
+                                : (isNarrowTop ? 10.0 : 16.0),
+                            vertical: 6.0,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              // Left: 3D Back (+ Level on wider screens)
+                              App3DButton(
+                                height: isUltraNarrow
+                                    ? 34
+                                    : (isNarrowTop ? 38 : 44),
+                                borderRadius: 22.0,
+                                depth: 3.5,
+                                gradientColors: const [
+                                  Color(0xFF0F3057),
+                                  Color(0xFF00587A),
+                                ],
+                                shadowColor: const Color(0xFF002238),
+                                glowColor: const Color(0xFF00E5FF),
+                                onPressed: _showExitConfirmationDialog,
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isNarrowTop ? 9 : 12,
                                   ),
-                                  SizedBox(width: isNarrow ? 4.0 : 6.0),
-                                  Text(
-                                    isNarrow
-                                        ? 'Lvl ${widget.level}'
-                                        : 'Level ${widget.level}',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: isNarrow ? 12.5 : 14.5,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.5,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.arrow_back_rounded,
+                                        color: Colors.white,
+                                        size: isNarrowTop ? 18.0 : 20.0,
+                                      ),
+                                      if (!isNarrowTop) ...[
+                                        const SizedBox(width: 6.0),
+                                        Text(
+                                          'Level ${widget.level}',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+
+                              SizedBox(width: isUltraNarrow ? 4 : 8),
+
+                              // Center: Coin Balance
+                              Expanded(
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Transform.scale(
+                                      scale: isUltraNarrow
+                                          ? 0.80
+                                          : (isNarrowTop ? 0.90 : 1.0),
+                                      child: CoinBalanceWidget(
+                                        pendingVisualCoins: _pendingVisualCoins,
+                                      ),
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                          ),
-
-                          // Center: Coin Balance
-                          const CoinBalanceWidget(),
-
-                          // Right: Hint and Extra Moves Buttons
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CustomHintButton(
-                                icon: Icons.lightbulb_outline,
-                                value: 10,
-                                showCoin: true,
-                                onPressed: () => _showConfirmationDialog(
-                                  'hint',
-                                  () => _useHint(),
                                 ),
                               ),
-                              SizedBox(width: isNarrow ? 6.0 : 10.0),
-                              CustomHintButton(
-                                icon: Icons.auto_fix_high,
-                                value: 10,
-                                showCoin: true,
-                                onPressed: () => _showConfirmationDialog(
-                                  'extra_move',
-                                  () => _addExtraMove(),
+
+                              SizedBox(width: isUltraNarrow ? 4 : 8),
+
+                              // Right: Hint and Extra Moves Buttons
+                              Align(
+                                alignment: Alignment.centerRight,
+                                widthFactor: isUltraNarrow
+                                    ? 0.74
+                                    : (isNarrowTop ? 0.86 : 1.0),
+                                child: Transform.scale(
+                                  scale: isUltraNarrow
+                                      ? 0.74
+                                      : (isNarrowTop ? 0.86 : 1.0),
+                                  alignment: Alignment.centerRight,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CustomHintButton(
+                                        icon: Icons.lightbulb_outline,
+                                        value: 10,
+                                        showCoin: true,
+                                        onPressed: () =>
+                                            _showConfirmationDialog(
+                                          'hint',
+                                          () => _useHint(),
+                                        ),
+                                      ),
+                                      SizedBox(width: isNarrowTop ? 6.0 : 10.0),
+                                      CustomHintButton(
+                                        icon: Icons.auto_fix_high,
+                                        value: 10,
+                                        showCoin: true,
+                                        onPressed: () =>
+                                            _showConfirmationDialog(
+                                          'extra_move',
+                                          () => _addExtraMove(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
+                        ),
 
-                    // 2. Top Clue Card with Word Slots (Dot slots turning into Blue Pills!)
-                    _buildTopClueArea(),
+                        // 2. Top Clue Card with Word Slots (Dot slots turning into Blue Pills!)
+                        _buildTopClueArea(
+                          isNarrow: isNarrow,
+                          isUltraNarrow: isUltraNarrow,
+                        ),
 
-                    // 3 & 4. Centered Playing Arena inside Expanded with LayoutBuilder & FittedBox to prevent ANY RenderFlex overflow
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final double availableHeight = constraints.maxHeight;
-                          return Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.center,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  _buildFloatingPreviewPill(),
-                                  const SizedBox(height: 6),
-                                  _buildLetterBlockStack(
-                                    maxAvailableHeight: availableHeight,
+                        // 3 & 4. Centered Playing Arena inside Expanded with LayoutBuilder & FittedBox to prevent ANY RenderFlex overflow
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final double availableHeight =
+                                  constraints.maxHeight;
+                              return Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.center,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _buildFloatingPreviewPill(),
+                                      const SizedBox(height: 6),
+                                      _buildLetterBlockStack(
+                                        maxAvailableHeight: availableHeight,
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
 
-                    // 5. Bottom Overlay: Timer on Left, Shuffle in Center, Moves on Right
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _buildTimerBadge(),
-                          _buildShuffleButton(),
-                          _buildMovesBadge(),
-                        ],
-                      ),
+                        // 5. Bottom Overlay: Timer on Left, Shuffle in Center, Moves on Right
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal:
+                                isUltraNarrow ? 10 : (isNarrow ? 12 : 16),
+                            vertical: isNarrow ? 8 : 10,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: _buildTimerBadge(isCompact: isNarrow),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Transform.scale(
+                                scale: isUltraNarrow
+                                    ? 0.80
+                                    : (isNarrow ? 0.90 : 1.0),
+                                child: _buildShuffleButton(),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: _buildMovesBadge(isCompact: isNarrow),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
 
@@ -2018,10 +2171,19 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
   }
 
   /// Top Clue & Word Slots Box (matching Image 1, 3, 4 - compact & elegant, zero squeeze)
-  Widget _buildTopClueArea() {
+  Widget _buildTopClueArea({
+    bool isNarrow = false,
+    bool isUltraNarrow = false,
+  }) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      margin: EdgeInsets.symmetric(
+        horizontal: isUltraNarrow ? 10 : (isNarrow ? 12 : 16),
+        vertical: 2,
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: isNarrow ? 10 : 12,
+        vertical: isNarrow ? 6 : 7,
+      ),
       decoration: BoxDecoration(
         color: const Color(0xFF180833).withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(20),
@@ -2045,36 +2207,51 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               _buildKittyMascotWidget(),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_levelData.emoji, style: const TextStyle(fontSize: 16)),
-                      const SizedBox(width: 6),
-                      Text(
-                        _levelData.themeTitle,
-                        style: GoogleFonts.fredoka(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          letterSpacing: 0.5,
+              SizedBox(width: isNarrow ? 8 : 10),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _levelData.emoji,
+                            style: TextStyle(fontSize: isNarrow ? 14 : 16),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _levelData.themeTitle,
+                            maxLines: 1,
+                            style: GoogleFonts.fredoka(
+                              fontSize: isNarrow ? 14.5 : 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Find all hidden words',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: isNarrow ? 10 : 11,
+                          color: const Color(0xFFCE93D8),
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ],
-                  ),
-                  const Text(
-                    'Find all hidden words',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFFCE93D8),
-                      fontWeight: FontWeight.w600,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

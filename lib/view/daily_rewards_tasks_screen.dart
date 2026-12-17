@@ -63,16 +63,24 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       _isSpinning ||
       _isRewardDialogActive ||
       _isClaimingStreak ||
-      _claimingTaskId != null;
+      _claimingTaskId != null ||
+      _isClaimingAllPrevious;
   bool _hasFreeSpinToday = true;
   int _adSpinsRemaining = 3;
 
   // ── Streak State (UI) ──
   int _currentStreak = 1; // Default Day 1
+  int _unlockedDay = 1;
+  List<int> _claimedDays = [];
+  List<int> _claimableDays = [1];
   int _streakCycle = 1;
   bool _isTodayClaimed = false;
   bool _isClaimingStreak = false;
   String? _claimingTaskId;
+  bool _isClaimingAllPrevious = false;
+  int _claimAllDone = 0;
+  int _claimAllTotal = 0;
+  List<Map<String, dynamic>> _unclaimedPreviousTasks = [];
   int _pendingVisualCoins = 0;
 
   Future<void> _setPendingDailySync(bool value) async {
@@ -95,6 +103,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       _pendingVisualCoins = 0;
     });
   }
+
   bool _isRewardDialogActive = false;
 
   // 7-Day Rewards Config from DAILY_REWARDS_TASKS_AND_SPIN_BACKEND_GUIDE.md
@@ -318,7 +327,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       'icon': Icons.monetization_on_rounded,
       'coins': 50,
       'color': const Color(0xFFFF5252),
-      'colors': [const Color(0xFFFF8A80), const Color(0xFFD50000)], // Coral Crimson
+      'colors': [
+        const Color(0xFFFF8A80),
+        const Color(0xFFD50000)
+      ], // Coral Crimson
       'type': 'coins',
     },
     {
@@ -327,7 +339,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       'icon': Icons.monetization_on_rounded,
       'coins': 100,
       'color': const Color(0xFFFFB300),
-      'colors': [const Color(0xFFFFE082), const Color(0xFFFF8F00)], // Vibrant Gold
+      'colors': [
+        const Color(0xFFFFE082),
+        const Color(0xFFFF8F00)
+      ], // Vibrant Gold
       'type': 'coins',
     },
     {
@@ -336,7 +351,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       'icon': Icons.monetization_on_rounded,
       'coins': 150,
       'color': const Color(0xFF00E5FF),
-      'colors': [const Color(0xFF80D8FF), const Color(0xFF0091EA)], // Electric Sapphire
+      'colors': [
+        const Color(0xFF80D8FF),
+        const Color(0xFF0091EA)
+      ], // Electric Sapphire
       'type': 'coins',
     },
     {
@@ -345,7 +363,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       'icon': Icons.monetization_on_rounded,
       'coins': 250,
       'color': const Color(0xFFE040FB),
-      'colors': [const Color(0xFFEA80FC), const Color(0xFFAA00FF)], // Royal Amethyst
+      'colors': [
+        const Color(0xFFEA80FC),
+        const Color(0xFFAA00FF)
+      ], // Royal Amethyst
       'type': 'coins',
     },
     {
@@ -354,7 +375,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       'icon': Icons.monetization_on_rounded,
       'coins': 400,
       'color': const Color(0xFF00E676),
-      'colors': [const Color(0xFFB9F6CA), const Color(0xFF00C853)], // Emerald Mint
+      'colors': [
+        const Color(0xFFB9F6CA),
+        const Color(0xFF00C853)
+      ], // Emerald Mint
       'type': 'coins',
     },
     {
@@ -363,7 +387,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       'icon': Icons.monetization_on_rounded,
       'coins': 600,
       'color': const Color(0xFFFF9100),
-      'colors': [const Color(0xFFFFD180), const Color(0xFFFF6D00)], // Sunset Amber
+      'colors': [
+        const Color(0xFFFFD180),
+        const Color(0xFFFF6D00)
+      ], // Sunset Amber
       'type': 'coins',
     },
     {
@@ -372,7 +399,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       'icon': Icons.military_tech_rounded,
       'coins': 800,
       'color': const Color(0xFF1DE9B6),
-      'colors': [const Color(0xFF64FFDA), const Color(0xFF00897B)], // Tropical Jade (replaced 2 HINTS)
+      'colors': [
+        const Color(0xFF64FFDA),
+        const Color(0xFF00897B)
+      ], // Tropical Jade (replaced 2 HINTS)
       'type': 'coins',
     },
     {
@@ -381,7 +411,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       'icon': Icons.stars_rounded,
       'coins': 1200,
       'color': const Color(0xFFFF1744),
-      'colors': [const Color(0xFFFF5252), const Color(0xFF880E4F)], // Brilliant Ruby Jackpot
+      'colors': [
+        const Color(0xFFFF5252),
+        const Color(0xFF880E4F)
+      ], // Brilliant Ruby Jackpot
       'type': 'jackpot',
     },
   ];
@@ -425,6 +458,17 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         Tween<double>(begin: 0.0, end: 0.0).animate(_wheelController);
 
     _initAndLoadData();
+    _backgroundSyncFuture = _triggerBackgroundCoinSync();
+  }
+
+  Future<void>? _backgroundSyncFuture;
+
+  Future<void> _triggerBackgroundCoinSync() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('pending_daily_sync') == true) return;
+    if (!mounted) return;
+    final coinProv = Provider.of<CoinProvider>(context, listen: false);
+    await coinProv.syncCoinsToBackend();
   }
 
   Future<void> _initAndLoadData() async {
@@ -432,7 +476,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     try {
       final cached = await DailyService().getLocalCachedStatus();
       if (mounted) {
-        _applyDailyData(cached);
+        _applyDailyData(cached, fromCache: true);
       }
     } catch (_) {}
 
@@ -443,10 +487,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
   Future<void> _loadData() async {
     final data = await DailyService().getDailyStatus(gameName: widget.gameName);
     if (!mounted) return;
-    _applyDailyData(data);
+    _applyDailyData(data, fromCache: false);
   }
 
-  void _applyDailyData(Map<String, dynamic> data) {
+  void _applyDailyData(Map<String, dynamic> data, {bool fromCache = false}) {
     if (!mounted) return;
 
     // Handle nested `data` wrapper if present
@@ -454,49 +498,62 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         ? Map<String, dynamic>.from(data['data'] as Map)
         : data;
 
-    final streak = (root['streak'] ?? data['streak']) as Map<String, dynamic>? ?? {};
+    final streak =
+        (root['streak'] ?? data['streak']) as Map<String, dynamic>? ?? {};
     final rawTasksList = (root['dailyTasks'] ??
         root['tasks'] ??
         data['dailyTasks'] ??
         data['tasks']) as List<dynamic>?;
     final spin = (root['spin'] ?? data['spin']) as Map<String, dynamic>? ?? {};
-    final catalog = ((root['rewardsCatalog'] ?? data['rewardsCatalog'])
-            as List<dynamic>?)
-        ?.map((e) => Map<String, dynamic>.from(e as Map))
-        .toList() ??
-        [];
+    final catalog =
+        ((root['rewardsCatalog'] ?? data['rewardsCatalog']) as List<dynamic>?)
+                ?.map((e) => Map<String, dynamic>.from(e as Map))
+                .toList() ??
+            [];
 
     final int currentDay = (streak['currentDay'] as num?)?.toInt() ?? 1;
+    final int unlockedDay =
+        (streak['unlockedDay'] as num?)?.toInt() ?? currentDay;
     final int cycle = (streak['cycle'] as num?)?.toInt() ?? 1;
-    final bool isTodayClaimed =
-        _isTodayClaimed || ((streak['isTodayClaimed'] as bool?) ?? false);
+
+    List<int> claimedDays;
+    if (streak['claimedDays'] is List) {
+      claimedDays = (streak['claimedDays'] as List)
+          .map((e) => (e as num?)?.toInt())
+          .whereType<int>()
+          .toList();
+      // Merge any locally claimed days in this session
+      for (final d in _claimedDays) {
+        if (!claimedDays.contains(d)) claimedDays.add(d);
+      }
+      claimedDays.sort();
+    } else {
+      final bool legacyClaimed =
+          _isTodayClaimed || ((streak['isTodayClaimed'] as bool?) ?? false);
+      claimedDays = [
+        for (int d = 1; d < currentDay; d++) d,
+        if (legacyClaimed) currentDay,
+      ];
+    }
+
+    final List<int> claimableDays = [
+      for (int d = 1; d <= unlockedDay; d++)
+        if (!claimedDays.contains(d)) d
+    ];
+    final bool isTodayClaimed = claimableDays.isEmpty;
 
     // Update 7-day rewards calendar status
-    if (catalog.isNotEmpty && catalog.length >= 7) {
-      for (int i = 0; i < 7; i++) {
-        final catItem = catalog[i];
-        final dayNum = i + 1;
-        String status = 'locked';
-        if (dayNum < currentDay || (dayNum == currentDay && isTodayClaimed)) {
-          status = 'claimed';
-        } else if (dayNum == currentDay && !isTodayClaimed) {
-          status = 'available';
-        }
-        _streakRewards[i]['status'] = status;
-        if (catItem['coins'] != null) {
-          _streakRewards[i]['coins'] = catItem['coins'];
-        }
+    for (int i = 0; i < 7; i++) {
+      final dayNum = i + 1;
+      String status = 'locked';
+      if (claimedDays.contains(dayNum)) {
+        status = 'claimed';
+      } else if (dayNum <= unlockedDay) {
+        status = 'available';
       }
-    } else {
-      for (int i = 0; i < 7; i++) {
-        final dayNum = i + 1;
-        if (dayNum < currentDay || (dayNum == currentDay && isTodayClaimed)) {
-          _streakRewards[i]['status'] = 'claimed';
-        } else if (dayNum == currentDay && !isTodayClaimed) {
-          _streakRewards[i]['status'] = 'available';
-        } else {
-          _streakRewards[i]['status'] = 'locked';
-        }
+      _streakRewards[i]['status'] = status;
+      if (i < catalog.length && catalog[i]['coins'] != null) {
+        _streakRewards[i]['coins'] = catalog[i]['coins'];
       }
     }
 
@@ -539,8 +596,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
           (t) => (t['taskKey'] ?? t['key'])?.toString() == key,
           orElse: () => {},
         );
-        final bool wasAlreadyClaimedLocally =
-            existingTask['isClaimed'] == true;
+        final bool wasAlreadyClaimedLocally = existingTask['isClaimed'] == true;
         final isClaimed = wasAlreadyClaimedLocally ||
             task['isClaimed'] == true ||
             task['claimed'] == true;
@@ -568,13 +624,33 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       }
     }
 
+    final rawPrevList = (root['unclaimedPreviousTasks'] ??
+        data['unclaimedPreviousTasks']) as List<dynamic>?;
+    final List<Map<String, dynamic>> prevTasks = [];
+    if (rawPrevList != null) {
+      for (final raw in rawPrevList) {
+        if (raw is Map) {
+          final map = Map<String, dynamic>.from(raw);
+          if (map['isClaimed'] == true) continue;
+          final key = (map['taskKey'] ?? map['key'])?.toString() ?? '';
+          map['taskKey'] = key;
+          _assignTaskIconAndDetails(map, key);
+          prevTasks.add(map);
+        }
+      }
+    }
+
     setState(() {
-      _currentStreak = currentDay;
+      _currentStreak = unlockedDay;
+      _unlockedDay = unlockedDay;
+      _claimedDays = claimedDays;
+      _claimableDays = claimableDays;
       _streakCycle = cycle;
       _isTodayClaimed = isTodayClaimed;
       if (tasks.isNotEmpty) {
         _dailyTasks = tasks;
       }
+      _unclaimedPreviousTasks = prevTasks;
       _hasFreeSpinToday = (spin['hasFreeSpin'] as bool?) ?? true;
       _adSpinsRemaining = (spin['adSpinsRemaining'] as int?) ?? 3;
     });
@@ -654,78 +730,107 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
   // 🎯 ACTIONS & LOGIC (CONNECTED TO BACKEND API WITH INSTANT LOCAL FEEDBACK)
   // ═══════════════════════════════════════════════════════════════════════════
 
-  void _claimStreakReward() async {
-    if (_isTodayClaimed || _isClaimingStreak || _isRewardDialogActive) return;
+  void _claimStreakReward({int? day}) async {
+    final int targetDay = day ??
+        (_claimableDays.isNotEmpty ? _claimableDays.first : _unlockedDay);
+    if (_claimedDays.contains(targetDay) ||
+        targetDay > _unlockedDay ||
+        _isClaimingStreak ||
+        _isRewardDialogActive) {
+      return;
+    }
 
     await checkInternetAndProceed(context, () async {
-      if (_isTodayClaimed || _isClaimingStreak || _isRewardDialogActive) return;
+      if (_claimedDays.contains(targetDay) ||
+          _isClaimingStreak ||
+          _isRewardDialogActive) {
+        return;
+      }
       // Synchronously lock immediately so rapid double clicks do nothing
-    setState(() {
-      _isClaimingStreak = true;
-      _isRewardDialogActive = true;
-    });
-    AudioHelper().playButtonSound();
-    HapticFeedback.heavyImpact();
+      setState(() {
+        _isClaimingStreak = true;
+        _isRewardDialogActive = true;
+      });
+      AudioHelper().playButtonSound();
+      HapticFeedback.heavyImpact();
 
-    try {
-      await _setPendingDailySync(true);
-      final res = await DailyService().claimStreak(gameName: widget.gameName);
-
-      if (!mounted) return;
-
-      if (res['success'] == true) {
-        final data = res['data'] ?? {};
-        final claimedDay = (data['claimedDay'] as int?) ?? _currentStreak;
-        final rewardCoins = (data['coinsAwarded'] as int?) ??
-            _streakRewards[(claimedDay - 1).clamp(0, 6)]['coins'] as int;
-        final newBalance = (data['newWalletBalance'] as num?)?.toInt();
-
-        setState(() {
-          _isTodayClaimed = true;
-          _streakRewards[(claimedDay - 1).clamp(0, 6)]['status'] = 'claimed';
-        });
-        await _creditRewardImmediately(rewardCoins);
-        await _setPendingDailySync(false);
-
-        // Show unified reward dialog with COLLECT button and flying coins animation
-        await _coinGrantKey.currentState?.showReward(
-          coins: rewardCoins,
-          source: 'Daily Streak',
-          title: "DAY $claimedDay STREAK CLAIMED!",
-          subtitle: "You've earned +$rewardCoins bonus coins!",
-          newWalletBalance: newBalance,
-          alreadyCredited: true,
-          onCoinsDelivered: _revealPendingReward,
+      try {
+        if (_backgroundSyncFuture != null) {
+          await _backgroundSyncFuture;
+        }
+        await _setPendingDailySync(true);
+        final res = await DailyService().claimStreak(
+          gameName: widget.gameName,
+          day: targetDay,
         );
 
-        // 🛡️ Await fresh data while keeping button locked until refresh finishes
-        await _loadData();
-      } else {
-        if (res['message']?.toString().toLowerCase().contains('already') == true) {
+        if (!mounted) return;
+
+        if (res['success'] == true) {
+          final data = res['data'] ?? {};
+          final claimedDay = (data['claimedDay'] as int?) ?? targetDay;
+          final rewardCoins = (data['coinsAwarded'] as int?) ??
+              _streakRewards[(claimedDay - 1).clamp(0, 6)]['coins'] as int;
+          final newBalance = (data['newWalletBalance'] as num?)?.toInt();
+
           setState(() {
-            _isTodayClaimed = true;
-            _streakRewards[(_currentStreak - 1).clamp(0, 6)]['status'] = 'claimed';
+            if (!_claimedDays.contains(claimedDay)) {
+              _claimedDays.add(claimedDay);
+              _claimedDays.sort();
+            }
+            _claimableDays.remove(claimedDay);
+            _isTodayClaimed = _claimableDays.isEmpty;
+            _streakRewards[(claimedDay - 1).clamp(0, 6)]['status'] = 'claimed';
+          });
+          await _creditRewardImmediately(rewardCoins);
+          await _setPendingDailySync(false);
+
+          // Show unified reward dialog with COLLECT button and flying coins animation
+          await _coinGrantKey.currentState?.showReward(
+            coins: rewardCoins,
+            source: 'Daily Streak',
+            title: "DAY $claimedDay STREAK CLAIMED!",
+            subtitle: "You've earned +$rewardCoins bonus coins!",
+            newWalletBalance: newBalance,
+            alreadyCredited: true,
+            onCoinsDelivered: _revealPendingReward,
+          );
+          await _revealPendingReward();
+
+          // 🛡️ Await fresh data while keeping button locked until refresh finishes
+          await _loadData();
+        } else {
+          if (res['message']?.toString().toLowerCase().contains('already') ==
+              true) {
+            setState(() {
+              if (!_claimedDays.contains(targetDay)) {
+                _claimedDays.add(targetDay);
+                _claimedDays.sort();
+              }
+              _claimableDays.remove(targetDay);
+              _isTodayClaimed = _claimableDays.isEmpty;
+              _streakRewards[(targetDay - 1).clamp(0, 6)]['status'] = 'claimed';
+            });
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(res['message'] ?? 'Already claimed.'),
+              backgroundColor: const Color(0xFFFF5252),
+            ),
+          );
+          await _loadData();
+        }
+      } catch (e) {
+        debugPrint("Error claiming streak: $e");
+      } finally {
+        await _setPendingDailySync(false);
+        if (mounted) {
+          setState(() {
+            _isClaimingStreak = false;
+            _isRewardDialogActive = false;
           });
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(res['message'] ?? 'Already claimed today.'),
-            backgroundColor: const Color(0xFFFF5252),
-          ),
-        );
-        await _loadData();
       }
-    } catch (e) {
-      debugPrint("Error claiming streak: $e");
-    } finally {
-      await _setPendingDailySync(false);
-      if (mounted) {
-        setState(() {
-          _isClaimingStreak = false;
-          _isRewardDialogActive = false;
-        });
-      }
-    }
     });
   }
 
@@ -741,74 +846,312 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     await checkInternetAndProceed(context, () async {
       if (_isRewardDialogActive || _claimingTaskId != null) return;
       // 🛡️ Synchronously lock this specific task AND lock all claims immediately
-    // Keep task['isClaimed'] false until server responds so the button displays the circular loading spinner!
-    setState(() {
-      _claimingTaskId = taskKey;
-      _isRewardDialogActive = true;
-    });
-    AudioHelper().playButtonSound();
-    HapticFeedback.mediumImpact();
+      // Keep task['isClaimed'] false until server responds so the button displays the circular loading spinner!
+      setState(() {
+        _claimingTaskId = taskKey;
+        _isRewardDialogActive = true;
+      });
+      AudioHelper().playButtonSound();
+      HapticFeedback.mediumImpact();
 
-    try {
-      await _setPendingDailySync(true);
-      final rewardCoins = (task['coins'] as int?) ?? 100;
-      final res = await DailyService().claimTask(
-        taskKey: taskKey,
-        coins: rewardCoins,
-        gameName: widget.gameName,
-      );
+      try {
+        if (_backgroundSyncFuture != null) {
+          await _backgroundSyncFuture;
+        }
+        await _setPendingDailySync(true);
+        final rewardCoins = (task['coins'] as int?) ?? 100;
+        final res = await DailyService().claimTask(
+          taskKey: taskKey,
+          coins: rewardCoins,
+          gameName: widget.gameName,
+        );
 
-      if (!mounted) return;
+        if (!mounted) return;
 
-      if (res['success'] == true) {
-        final data = res['data'] ?? {};
-        final actualCoins = (data['coinsAwarded'] as int?) ?? rewardCoins;
-        final newBalance = (data['newWalletBalance'] as num?)?.toInt();
+        if (res['success'] == true) {
+          final data = res['data'] ?? {};
+          final actualCoins = (data['coinsAwarded'] as int?) ?? rewardCoins;
+          final newBalance = (data['newWalletBalance'] as num?)?.toInt();
 
-        setState(() {
-          task['isClaimed'] = true;
-        });
-        await _creditRewardImmediately(actualCoins);
+          setState(() {
+            task['isClaimed'] = true;
+          });
+          await _creditRewardImmediately(actualCoins);
+          await _setPendingDailySync(false);
+
+          // Show unified reward dialog with COLLECT button and flying coins animation
+          await _coinGrantKey.currentState?.showReward(
+            coins: actualCoins,
+            source: 'Daily Quest',
+            title: "QUEST COMPLETED!",
+            subtitle: "${task['title']}: +$actualCoins Coins added!",
+            newWalletBalance: newBalance,
+            alreadyCredited: true,
+            onCoinsDelivered: _revealPendingReward,
+          );
+
+          // 🛡️ Await fresh data before releasing lock
+          await _loadData();
+        } else {
+          final msg = res['message']?.toString() ?? '';
+          final bool isAlready = msg.toLowerCase().contains('already');
+          setState(() {
+            task['isClaimed'] =
+                isAlready; // If already claimed, stay claimed; otherwise revert
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(msg.isNotEmpty ? msg : 'Task already claimed.'),
+              backgroundColor: const Color(0xFFFF5252),
+            ),
+          );
+          await _loadData();
+        }
+      } catch (e) {
+        debugPrint("Error claiming task $taskKey: $e");
+      } finally {
         await _setPendingDailySync(false);
-
-        // Show unified reward dialog with COLLECT button and flying coins animation
-        await _coinGrantKey.currentState?.showReward(
-          coins: actualCoins,
-          source: 'Daily Quest',
-          title: "QUEST COMPLETED!",
-          subtitle: "${task['title']}: +$actualCoins Coins added!",
-          newWalletBalance: newBalance,
-          alreadyCredited: true,
-          onCoinsDelivered: _revealPendingReward,
-        );
-
-        // 🛡️ Await fresh data before releasing lock
-        await _loadData();
-      } else {
-        final msg = res['message']?.toString() ?? '';
-        final bool isAlready = msg.toLowerCase().contains('already');
-        setState(() {
-          task['isClaimed'] = isAlready; // If already claimed, stay claimed; otherwise revert
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(msg.isNotEmpty ? msg : 'Task already claimed.'),
-            backgroundColor: const Color(0xFFFF5252),
-          ),
-        );
-        await _loadData();
+        if (mounted) {
+          setState(() {
+            _claimingTaskId = null;
+            _isRewardDialogActive = false;
+          });
+        }
       }
-    } catch (e) {
-      debugPrint("Error claiming task $taskKey: $e");
-    } finally {
-      await _setPendingDailySync(false);
-      if (mounted) {
-        setState(() {
-          _claimingTaskId = null;
-          _isRewardDialogActive = false;
-        });
-      }
+    });
+  }
+
+  String _previousTaskLockId(Map<String, dynamic> task) {
+    final key = (task['taskKey'] ?? task['key'])?.toString() ?? '';
+    final date = task['dateString']?.toString() ?? '';
+    return '${key}_$date';
+  }
+
+  void _claimPreviousTask(int index) async {
+    if (_isRewardDialogActive ||
+        _claimingTaskId != null ||
+        _isClaimingAllPrevious ||
+        index < 0 ||
+        index >= _unclaimedPreviousTasks.length) {
+      return;
     }
+
+    final task = _unclaimedPreviousTasks[index];
+    final taskKey = (task['taskKey'] ?? task['key'])?.toString() ?? '';
+    final dateString = task['dateString']?.toString();
+    final lockId = _previousTaskLockId(task);
+
+    await checkInternetAndProceed(context, () async {
+      if (_isRewardDialogActive || _claimingTaskId != null) return;
+      setState(() {
+        _claimingTaskId = lockId;
+        _isRewardDialogActive = true;
+      });
+      AudioHelper().playButtonSound();
+      HapticFeedback.mediumImpact();
+
+      try {
+        if (_backgroundSyncFuture != null) {
+          await _backgroundSyncFuture;
+        }
+        await _setPendingDailySync(true);
+        final rewardCoins = (task['coins'] as num?)?.toInt() ?? 100;
+        final res = await DailyService().claimTask(
+          taskKey: taskKey,
+          coins: rewardCoins,
+          gameName: widget.gameName,
+          dateString: dateString,
+        );
+
+        if (!mounted) return;
+
+        if (res['success'] == true) {
+          final data = res['data'] ?? {};
+          final actualCoins =
+              (data['coinsAwarded'] as num?)?.toInt() ?? rewardCoins;
+          final newBalance = (data['newWalletBalance'] as num?)?.toInt();
+
+          setState(() {
+            _unclaimedPreviousTasks
+                .removeWhere((t) => _previousTaskLockId(t) == lockId);
+          });
+          await _creditRewardImmediately(actualCoins);
+          await _setPendingDailySync(false);
+
+          await _coinGrantKey.currentState?.showReward(
+            coins: actualCoins,
+            source: 'Missed Bounty',
+            title: "BOUNTY CLAIMED!",
+            subtitle: "${task['title'] ?? taskKey}: +$actualCoins Coins added!",
+            newWalletBalance: newBalance,
+            alreadyCredited: true,
+            onCoinsDelivered: _revealPendingReward,
+          );
+          await _revealPendingReward();
+
+          await _loadData();
+        } else {
+          final msg = res['message']?.toString() ?? '';
+          if (msg.toLowerCase().contains('already')) {
+            setState(() {
+              _unclaimedPreviousTasks
+                  .removeWhere((t) => _previousTaskLockId(t) == lockId);
+            });
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(msg.isNotEmpty ? msg : 'Task already claimed.'),
+              backgroundColor: const Color(0xFFFF5252),
+            ),
+          );
+          await _loadData();
+        }
+      } catch (e) {
+        debugPrint("Error claiming previous task $taskKey: $e");
+      } finally {
+        await _setPendingDailySync(false);
+        if (mounted) {
+          setState(() {
+            _claimingTaskId = null;
+            _isRewardDialogActive = false;
+          });
+        }
+      }
+    });
+  }
+
+  void _claimAllPreviousTasks() async {
+    if (_unclaimedPreviousTasks.isEmpty ||
+        _isClaimingAllPrevious ||
+        _isRewardDialogActive ||
+        _claimingTaskId != null) {
+      return;
+    }
+
+    await checkInternetAndProceed(context, () async {
+      if (_unclaimedPreviousTasks.isEmpty || _isClaimingAllPrevious) return;
+      final itemsToClaim =
+          List<Map<String, dynamic>>.from(_unclaimedPreviousTasks);
+      setState(() {
+        _isClaimingAllPrevious = true;
+        _isRewardDialogActive = true;
+        _claimAllDone = 0;
+        _claimAllTotal = itemsToClaim.length;
+      });
+      AudioHelper().playButtonSound();
+      HapticFeedback.heavyImpact();
+
+      int totalAwarded = 0;
+      final List<Map<String, dynamic>> claimedList = [];
+      final List<Map<String, dynamic>> failedList = [];
+
+      Future<void> processBatch(List<Map<String, dynamic>> items,
+          {required bool collectFailures}) async {
+        const batchSize = 4;
+        for (int i = 0; i < items.length; i += batchSize) {
+          final end = math.min(i + batchSize, items.length);
+          final batch = items.sublist(i, end);
+          final results = await Future.wait(batch.map((task) async {
+            final key = (task['taskKey'] ?? task['key'])?.toString() ?? '';
+            final dateStr = task['dateString']?.toString();
+            final coins = (task['coins'] as num?)?.toInt() ?? 100;
+            final res = await DailyService().claimTask(
+              taskKey: key,
+              coins: coins,
+              gameName: widget.gameName,
+              dateString: dateStr,
+              skipCacheUpdate: true,
+            );
+            return MapEntry(task, res);
+          }));
+
+          for (final entry in results) {
+            final task = entry.key;
+            final res = entry.value;
+            if (res['success'] == true) {
+              final data = res['data'] as Map<String, dynamic>? ?? {};
+              final coins = (data['coinsAwarded'] as num?)?.toInt() ??
+                  (task['coins'] as num?)?.toInt() ??
+                  100;
+              totalAwarded += coins;
+              claimedList.add(task);
+              if (mounted) {
+                setState(() => _claimAllDone++);
+              }
+            } else {
+              final msg = res['message']?.toString().toLowerCase() ?? '';
+              if (msg.contains('already')) {
+                claimedList.add(task);
+                if (mounted) {
+                  setState(() => _claimAllDone++);
+                }
+              } else if (collectFailures) {
+                failedList.add(task);
+              }
+            }
+          }
+        }
+      }
+
+      try {
+        if (_backgroundSyncFuture != null) {
+          await _backgroundSyncFuture;
+        }
+        await _setPendingDailySync(true);
+        await processBatch(itemsToClaim, collectFailures: true);
+
+        // 1 automatic retry for any failed items
+        if (failedList.isNotEmpty) {
+          final retryItems = List<Map<String, dynamic>>.from(failedList);
+          failedList.clear();
+          await processBatch(retryItems, collectFailures: false);
+        }
+
+        if (claimedList.isNotEmpty) {
+          await DailyService().removePreviousTasksFromCache(claimedList);
+        }
+
+        if (!mounted) return;
+        final claimedIds = claimedList.map(_previousTaskLockId).toSet();
+        setState(() {
+          _unclaimedPreviousTasks
+              .removeWhere((t) => claimedIds.contains(_previousTaskLockId(t)));
+        });
+
+        if (totalAwarded > 0) {
+          await _creditRewardImmediately(totalAwarded);
+          await _setPendingDailySync(false);
+          await _coinGrantKey.currentState?.showReward(
+            coins: totalAwarded,
+            source: 'Missed Bounties',
+            title: "ALL BOUNTIES CLAIMED!",
+            subtitle:
+                "Claimed ${claimedList.length} missed tasks for +$totalAwarded Coins!",
+            alreadyCredited: true,
+            onCoinsDelivered: _revealPendingReward,
+          );
+          await _revealPendingReward();
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('No rewards were available to claim.'),
+              backgroundColor: Color(0xFFFF5252),
+            ),
+          );
+        }
+
+        await _loadData();
+      } catch (e) {
+        debugPrint("Error in _claimAllPreviousTasks: $e");
+      } finally {
+        await _setPendingDailySync(false);
+        if (mounted) {
+          setState(() {
+            _isClaimingAllPrevious = false;
+            _isRewardDialogActive = false;
+          });
+        }
+      }
     });
   }
 
@@ -944,51 +1287,51 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     await checkInternetAndProceed(context, () async {
       if (_isBusy) return;
       if (buttonType == 'coin') {
-      final coinProvider = Provider.of<CoinProvider>(context, listen: false);
-      if (coinProvider.coins < 100) {
-        AudioHelper().playButtonSound();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFF260845),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: Color(0xFFFF5252), width: 1.2),
-            ),
-            content: Text(
-              '⚠️ Not enough coins! Need 100 coins to spin.',
-              style: GoogleFonts.outfit(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
+        final coinProvider = Provider.of<CoinProvider>(context, listen: false);
+        if (coinProvider.coins < 100) {
+          AudioHelper().playButtonSound();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: const Color(0xFF260845),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: Color(0xFFFF5252), width: 1.2),
               ),
+              content: Text(
+                '⚠️ Not enough coins! Need 100 coins to spin.',
+                style: GoogleFonts.outfit(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          );
+          return;
+        }
+        // Do not deduct 100 coins until spin API/result is ready
+        _executeWheelSpin('coin');
+        return;
+      }
+
+      if (buttonType == 'ad') {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => AdPlaybackPage(
+              isRewardAd: true,
+              onAdComplete: () async {
+                if (mounted) {
+                  _executeWheelSpin('ad');
+                }
+              },
             ),
           ),
         );
         return;
       }
-      // Do not deduct 100 coins until spin API/result is ready
-      _executeWheelSpin('coin');
-      return;
-    }
 
-    if (buttonType == 'ad') {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => AdPlaybackPage(
-            isRewardAd: true,
-            onAdComplete: () async {
-              if (mounted) {
-                _executeWheelSpin('ad');
-              }
-            },
-          ),
-        ),
-      );
-      return;
-    }
-
-    _executeWheelSpin('free');
+      _executeWheelSpin('free');
     });
   }
 
@@ -1038,9 +1381,11 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       targetIndex = (data['sliceIndex'] as int?)?.clamp(0, 7) ?? 1;
       winCoins = (data['coinsAwarded'] as int?) ??
           (_wheelSectors[targetIndex]['coins'] as int);
-      debugPrint('🎡 [SpinWheel] Server decided slice $targetIndex ($winCoins coins)');
+      debugPrint(
+          '🎡 [SpinWheel] Server decided slice $targetIndex ($winCoins coins)');
     } else {
-      debugPrint('🎡 [SpinWheel] Server error or offline, fallback to local RNG');
+      debugPrint(
+          '🎡 [SpinWheel] Server error or offline, fallback to local RNG');
       // Local fallback weighted RNG
       final rand = math.Random();
       final p = rand.nextDouble() * 100;
@@ -1066,7 +1411,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
 
     const int totalSectors = 8;
     const double arcAngle = 2 * math.pi / totalSectors;
-    final double targetSectorAngle = (targetIndex * arcAngle) + (arcAngle / 2.0);
+    final double targetSectorAngle =
+        (targetIndex * arcAngle) + (arcAngle / 2.0);
 
     final double targetOffset =
         ((2 * math.pi) - (targetSectorAngle % (2 * math.pi))) % (2 * math.pi);
@@ -1092,8 +1438,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       ),
     )..addListener(() {
         final currentRot = _wheelAnimation?.value ?? 0.0;
-        final currentSector =
-            ((currentRot / arcAngle).floor()) % totalSectors;
+        final currentSector = ((currentRot / arcAngle).floor()) % totalSectors;
         if (currentSector != lastTickSector) {
           lastTickSector = currentSector;
           _triggerFlapperWobble();
@@ -1122,11 +1467,13 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       });
 
       // Report spin wheel task completion asynchronously in background (instant 0ms popup!)
-      DailyService().updateTaskProgress(
+      DailyService()
+          .updateTaskProgress(
         taskKey: 'spin_wheel_task',
         increment: 1,
         gameName: widget.gameName,
-      ).then((_) {
+      )
+          .then((_) {
         if (mounted) _loadData();
       });
 
@@ -1206,33 +1553,38 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
 
             // 3. Main Content
             SafeArea(
-              child: Column(
-                children: [
-                  // Top App Bar
-                  _buildTopHeader(),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 620),
+                  child: Column(
+                    children: [
+                      // Top App Bar
+                      _buildTopHeader(),
 
-                  const SizedBox(height: 6),
+                      const SizedBox(height: 6),
 
-                  // Tab Selector
-                  _buildTabBar(),
+                      // Tab Selector
+                      _buildTabBar(),
 
-                  const SizedBox(height: 10),
+                      const SizedBox(height: 10),
 
-                  // Content View for the 3 Tabs
-                  Expanded(
-                    child: TabBarView(
-                      controller: _tabController,
-                      physics: _isBusy
-                          ? const NeverScrollableScrollPhysics()
-                          : const BouncingScrollPhysics(),
-                      children: [
-                        _buildStreakRewardsTab(),
-                        _buildDailyTasksTab(),
-                        _buildLuckyWheelTab(),
-                      ],
-                    ),
+                      // Content View for the 3 Tabs
+                      Expanded(
+                        child: TabBarView(
+                          controller: _tabController,
+                          physics: _isBusy
+                              ? const NeverScrollableScrollPhysics()
+                              : const BouncingScrollPhysics(),
+                          children: [
+                            _buildStreakRewardsTab(),
+                            _buildDailyTasksTab(),
+                            _buildLuckyWheelTab(),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
 
@@ -1356,111 +1708,198 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildTopHeader() {
+    final bool isNarrow = MediaQuery.sizeOf(context).width < 380;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          // Back Button
-          GestureDetector(
-            onTap: () {
-              if (_isBusy) return;
-              AudioHelper().playButtonSound();
-              Navigator.pop(context);
-            },
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 200),
-              opacity: _isBusy ? 0.35 : 1.0,
-              child: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    width: 1.2,
+      padding: EdgeInsets.symmetric(
+        horizontal: isNarrow ? 10 : 14,
+        vertical: 8,
+      ),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isNarrow ? 8 : 10,
+          vertical: isNarrow ? 6 : 8,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF130424).withValues(alpha: 0.85),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: const Color(0xFFE040FB).withValues(alpha: 0.4),
+            width: 1.4,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFE040FB).withValues(alpha: 0.18),
+              blurRadius: 14,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // Cyber Back Button
+            GestureDetector(
+              onTap: () {
+                if (_isBusy) return;
+                AudioHelper().playButtonSound();
+                Navigator.pop(context);
+              },
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 200),
+                opacity: _isBusy ? 0.4 : 1.0,
+                child: Container(
+                  width: isNarrow ? 34 : 40,
+                  height: isNarrow ? 34 : 40,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF380E5E), Color(0xFF220542)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFF00E5FF).withValues(alpha: 0.7),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF00E5FF).withValues(alpha: 0.3),
+                        blurRadius: 8,
+                      ),
+                    ],
                   ),
-                ),
-                child: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  color: Colors.white,
-                  size: 18,
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: const Color(0xFF00E5FF),
+                    size: isNarrow ? 15 : 17,
+                  ),
                 ),
               ),
             ),
-          ),
 
-          const SizedBox(width: 12),
+            SizedBox(width: isNarrow ? 8 : 10),
 
-          // Title
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'ARCADE REWARDS',
-                  style: GoogleFonts.dynaPuff(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-                Text(
-                  'Daily Streaks, Quests & Wheel',
-                  style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    color: Colors.white.withValues(alpha: 0.7),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Coin Wallet Balance Pill
-          Consumer<CoinProvider>(
-            builder: (context, coinProvider, _) {
-              return Container(
-                key: _topCoinKey,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF2A1B02), Color(0xFF191001)],
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: const Color(0xFFFFD54F),
-                    width: 1.4,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.amber.withValues(alpha: 0.2),
-                      blurRadius: 8,
+            // Header Title
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: ShaderMask(
+                      shaderCallback: (b) => const LinearGradient(
+                        colors: [
+                          Color(0xFFFFF9C4),
+                          Color(0xFFFFD54F),
+                          Color(0xFFFF9100),
+                        ],
+                      ).createShader(b),
+                      child: Text(
+                        isNarrow ? 'REWARD VAULT' : 'ARCADE REWARD VAULT',
+                        maxLines: 1,
+                        style: GoogleFonts.dynaPuff(
+                          color: Colors.white,
+                          fontSize: isNarrow ? 13.5 : 15,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('🪙', style: TextStyle(fontSize: 16)),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${math.max(0, coinProvider.coins - _pendingVisualCoins)}',
-                      style: GoogleFonts.dynaPuff(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        color: const Color(0xFFFFD54F),
+                  ),
+                  if (!isNarrow) ...[
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Color(0xFF00E676),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'DAILY STREAKS • BOUNTIES • ARCADE BONUS',
+                            maxLines: 1,
+                            style: GoogleFonts.dynaPuff(
+                              color: const Color(0xFFB388FF),
+                              fontSize: 9.2,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
-                ),
-              );
-            },
-          ),
-        ],
+                ],
+              ),
+            ),
+
+            SizedBox(width: isNarrow ? 6 : 8),
+
+            // Live Coin Pill
+            Consumer<CoinProvider>(
+              builder: (context, coinProvider, _) {
+                return Container(
+                  key: _topCoinKey,
+                  height: isNarrow ? 32 : 38,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isNarrow ? 8 : 10,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF382300), Color(0xFF1B1100)],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: const Color(0xFFFFD54F),
+                      width: 1.6,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFFFD54F).withValues(alpha: 0.3),
+                        blurRadius: 10,
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Text(
+                        '🪙',
+                        style: TextStyle(fontSize: isNarrow ? 12 : 15),
+                      ),
+                      SizedBox(width: isNarrow ? 4 : 6),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${math.max(0, coinProvider.coins - _pendingVisualCoins)}',
+                          style: GoogleFonts.dynaPuff(
+                            fontSize: isNarrow ? 11.5 : 13,
+                            color: const Color(0xFFFFD54F),
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1475,63 +1914,185 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 200),
         opacity: _isBusy ? 0.6 : 1.0,
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 14),
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.12),
-              width: 1.2,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Container(
+            height: 50,
+            clipBehavior: Clip.antiAlias,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: const Color(0xFF100320).withValues(alpha: 0.9),
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.16),
+                width: 1.4,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.6),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final tabWidth = constraints.maxWidth / 3;
+                final tabHeight = constraints.maxHeight;
+
+                return AnimatedBuilder(
+                  animation: _tabController.animation ?? _tabController,
+                  builder: (context, _) {
+                    final animValue = _tabController.animation?.value ??
+                        _tabController.index.toDouble();
+                    final clampedValue = animValue.clamp(0.0, 2.0);
+                    final leftOffset = clampedValue * tabWidth;
+
+                    return Stack(
+                      children: [
+                        Positioned(
+                          left: leftOffset,
+                          top: 0,
+                          width: tabWidth,
+                          height: tabHeight,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(22),
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFFE040FB), Color(0xFF7C4DFF)],
+                              ),
+                              border: Border.all(
+                                color: const Color(0xFFFFF9C4)
+                                    .withValues(alpha: 0.6),
+                                width: 1.2,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFFE040FB)
+                                      .withValues(alpha: 0.5),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            _buildTabItem(
+                                0, '🎁', 'STREAKS', tabWidth, clampedValue),
+                            _buildTabItem(
+                              1,
+                              '🎯',
+                              'BOUNTIES',
+                              tabWidth,
+                              clampedValue,
+                            ),
+                            _buildTabItem(
+                                2, '⚡', 'BONUS', tabWidth, clampedValue),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                );
+              },
             ),
           ),
-          child: TabBar(
-            controller: _tabController,
-        indicator: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          gradient: const LinearGradient(
-            colors: [Color(0xFFFFB300), Color(0xFFFF6F00)],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.orange.withValues(alpha: 0.4),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
-        indicatorSize: TabBarIndicatorSize.tab,
-        dividerColor: Colors.transparent,
-        labelColor: Colors.white,
-        unselectedLabelColor: Colors.white.withValues(alpha: 0.65),
-        labelStyle: GoogleFonts.dynaPuff(
-          fontSize: 12,
-          fontWeight: FontWeight.w900,
-          letterSpacing: 0.3,
-        ),
-        unselectedLabelStyle: GoogleFonts.dynaPuff(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-        tabs: const [
-          Tab(
-            icon: Text('🎁', style: TextStyle(fontSize: 16)),
-            text: 'Streak',
-          ),
-          Tab(
-            icon: Text('🎯', style: TextStyle(fontSize: 16)),
-            text: 'Quests',
-          ),
-          Tab(
-            icon: Text('🎡', style: TextStyle(fontSize: 16)),
-            text: 'Lucky Spin',
-          ),
-        ],
       ),
-    ),
-  ),
-);
+    );
+  }
+
+  Widget _buildTabItem(
+    int index,
+    String icon,
+    String title,
+    double width,
+    double animValue, {
+    int badgeCount = 0,
+  }) {
+    final proximity = (1.0 - (animValue - index).abs()).clamp(0.0, 1.0);
+    final isSelected = proximity > 0.5;
+
+    return SizedBox(
+      width: width,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: _isSpinning
+              ? null
+              : () {
+                  AudioHelper().playButtonSound();
+                  _tabController.animateTo(
+                    index,
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                  );
+                },
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Text(
+                        icon,
+                        style: const TextStyle(fontSize: 14, height: 1.0),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      title,
+                      textHeightBehavior: const TextHeightBehavior(
+                        applyHeightToFirstAscent: false,
+                        applyHeightToLastDescent: false,
+                      ),
+                      style: GoogleFonts.dynaPuff(
+                        fontSize: isSelected ? 11.5 : 11,
+                        height: 1.0,
+                        fontWeight:
+                            isSelected ? FontWeight.w900 : FontWeight.bold,
+                        letterSpacing: isSelected ? 0.5 : 0.0,
+                        color: Color.lerp(
+                            Colors.white60, Colors.white, proximity),
+                      ),
+                    ),
+                    if (badgeCount > 0) ...[
+                      const SizedBox(width: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF3D00),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.white, width: 1),
+                        ),
+                        child: Text(
+                          '$badgeCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1539,8 +2100,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildStreakRewardsTab() {
+    final int nextClaimableDay =
+        _claimableDays.isNotEmpty ? _claimableDays.first : _unlockedDay;
     final currentDayCoins =
-        _streakRewards[(_currentStreak - 1).clamp(0, 6)]['coins'] as int? ??
+        _streakRewards[(nextClaimableDay - 1).clamp(0, 6)]['coins'] as int? ??
             100;
 
     return SingleChildScrollView(
@@ -1642,8 +2205,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                       const SizedBox(height: 3),
                       Text(
                         _isTodayClaimed
-                            ? '✅ Today claimed! Come back tomorrow for Day ${_currentStreak >= 7 ? 1 : _currentStreak + 1}!'
-                            : '⚡ Claim your Day $_currentStreak reward (+$currentDayCoins Coins)!',
+                            ? '✅ All unlocked days claimed! Come back tomorrow for Day ${_currentStreak >= 7 ? 1 : _currentStreak + 1}!'
+                            : '⚡ Claim your Day $nextClaimableDay reward (+$currentDayCoins Coins)!',
                         style: GoogleFonts.outfit(
                           fontSize: 12,
                           color: _isTodayClaimed
@@ -1662,21 +2225,26 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
           const SizedBox(height: 16),
 
           // 7-Day Rewards Calendar Grid
-          // Days 1-6 in a 3-column Grid, and Day 7 as a full-width Mega Chest!
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: 6,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              childAspectRatio:
-                  MediaQuery.of(context).size.width < 360 ? 0.76 : 0.82,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-            ),
-            itemBuilder: (context, index) {
-              final item = _streakRewards[index];
-              return _buildStreakDayCard(item);
+          // Days 1-6: 3 columns on mobile, 6 columns on wide/tablet screens
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final bool isWide = constraints.maxWidth >= 500;
+              final bool isNarrow = MediaQuery.sizeOf(context).width < 360;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: 6,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: isWide ? 6 : 3,
+                  mainAxisExtent: isWide ? 128 : (isNarrow ? 126 : 134),
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                ),
+                itemBuilder: (context, index) {
+                  final item = _streakRewards[index];
+                  return _buildStreakDayCard(item);
+                },
+              );
             },
           ),
 
@@ -1735,21 +2303,26 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                   ),
                 )
               : App3DButton.amber(
-                  text: 'CLAIM DAY $_currentStreak REWARD',
+                  text: 'CLAIM DAY $nextClaimableDay REWARD',
                   width: double.infinity,
                   height: 54,
                   isLoading: _isClaimingStreak,
-                  onPressed: (_isTodayClaimed || _isClaimingStreak || _isRewardDialogActive) ? null : _claimStreakReward,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Text('🎁', style: TextStyle(fontSize: 20)),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'CLAIM DAY $_currentStreak REWARD (+$currentDayCoins 🪙)',
+                  onPressed: (_isTodayClaimed ||
+                          _isClaimingStreak ||
+                          _isRewardDialogActive)
+                      ? null
+                      : () => _claimStreakReward(day: nextClaimableDay),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Text('🎁', style: TextStyle(fontSize: 20)),
+                          const SizedBox(width: 8),
+                          Text(
+                            'CLAIM DAY $nextClaimableDay REWARD (+$currentDayCoins 🪙)',
                             style: GoogleFonts.dynaPuff(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w900,
@@ -1757,9 +2330,9 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                               letterSpacing: 0.6,
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
         ],
@@ -1806,8 +2379,11 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
 
     return GestureDetector(
       onTap: () {
-        if (isAvailable && !_isTodayClaimed && !_isClaimingStreak && !_isRewardDialogActive) {
-          _claimStreakReward();
+        if (isAvailable &&
+            !_claimedDays.contains(day) &&
+            !_isClaimingStreak &&
+            !_isRewardDialogActive) {
+          _claimStreakReward(day: day);
         } else if (isTomorrow) {
           Fluttertoast.showToast(
             msg:
@@ -1868,370 +2444,401 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                     ]
                   : null,
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            // Day Header Pill
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: isAvailable
-                    ? const Color(0xFFFFD54F)
-                    : isClaimed
-                        ? const Color(0xFF00E676)
-                        : isTomorrow
-                            ? const Color(0xFF00E5FF)
-                            : Colors.white12,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                isTomorrow ? 'TOMORROW' : 'DAY $day',
-                style: GoogleFonts.dynaPuff(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w900,
-                  color: (isAvailable || isClaimed || isTomorrow)
-                      ? Colors.black
-                      : Colors.white,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // Day Header Pill
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isAvailable
+                      ? const Color(0xFFFFD54F)
+                      : isClaimed
+                          ? const Color(0xFF00E676)
+                          : isTomorrow
+                              ? const Color(0xFF00E5FF)
+                              : Colors.white12,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  isTomorrow ? 'TOMORROW' : 'DAY $day',
+                  style: GoogleFonts.dynaPuff(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w900,
+                    color: (isAvailable || isClaimed || isTomorrow)
+                        ? Colors.black
+                        : Colors.white,
+                  ),
                 ),
               ),
-            ),
 
-            // Central Reward Item with Lock indicator for excitement!
-            SizedBox(
-              width: 54,
-              height: 48,
-              child: Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.center,
-                children: [
-                  // The actual exciting reward icon!
-                  Center(
-                    child: Text(
-                      dayIcon,
-                      style: TextStyle(
-                        fontSize: 28,
-                        shadows: isTomorrow || isAvailable
-                            ? [
-                                Shadow(
-                                  color: isTomorrow
-                                      ? const Color(0xFF00E5FF)
-                                      : Colors.amber,
-                                  blurRadius: 10,
-                                ),
-                              ]
-                            : null,
-                      ),
-                    ),
-                  ),
-
-                  // If claimed, show checkmark badge
-                  if (isClaimed)
-                    Positioned(
-                      right: 1,
-                      bottom: 1,
-                      child: Container(
-                        width: 18,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF00E676),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.black, width: 1.5),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x6600E676),
-                              blurRadius: 4,
-                            ),
-                          ],
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.check,
-                            size: 11,
-                            color: Colors.black,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // If locked (or tomorrow), show lock badge so user knows it's locked but can see the reward!
-                  if (isLocked)
-                    Positioned(
-                      right: 1,
-                      top: 1,
-                      child: Container(
-                        width: 19,
-                        height: 19,
-                        decoration: BoxDecoration(
-                          gradient: isTomorrow
-                              ? const LinearGradient(
-                                  colors: [
-                                    Color(0xFF00E5FF),
-                                    Color(0xFF0091EA)
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                )
-                              : const LinearGradient(
-                                  colors: [
-                                    Color(0xFFFFD54F),
-                                    Color(0xFFFF8F00)
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: const Color(0xFF16032B),
-                            width: 1.5,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: (isTomorrow
-                                      ? const Color(0xFF00E5FF)
-                                      : Colors.amber)
-                                  .withValues(alpha: 0.5),
-                              blurRadius: 6,
-                            ),
-                          ],
-                        ),
-                        child: Center(
-                          child: Icon(
-                            Icons.lock_rounded,
-                            size: 11,
-                            color: isTomorrow
-                                ? Colors.black
-                                : const Color(0xFF2E1500),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-
-            // Coin Amount & Status Text
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+              // Central Reward Item with Lock indicator for excitement!
+              SizedBox(
+                width: 54,
+                height: 48,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
                   children: [
-                    const Text('🪙', style: TextStyle(fontSize: 11)),
-                    const SizedBox(width: 3),
-                    Text(
-                      '$coins',
-                      style: GoogleFonts.dynaPuff(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w900,
-                        color: isAvailable
-                            ? const Color(0xFFFFD54F)
-                            : isClaimed
-                                ? const Color(0xFF00E676)
-                                : isTomorrow
-                                    ? const Color(0xFF00E5FF)
-                                    : Colors.white70,
+                    // The actual exciting reward icon!
+                    Center(
+                      child: Text(
+                        dayIcon,
+                        style: TextStyle(
+                          fontSize: 28,
+                          shadows: isTomorrow || isAvailable
+                              ? [
+                                  Shadow(
+                                    color: isTomorrow
+                                        ? const Color(0xFF00E5FF)
+                                        : Colors.amber,
+                                    blurRadius: 10,
+                                  ),
+                                ]
+                              : null,
+                        ),
                       ),
                     ),
+
+                    // If claimed, show checkmark badge
+                    if (isClaimed)
+                      Positioned(
+                        right: 1,
+                        bottom: 1,
+                        child: Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF00E676),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.black, width: 1.5),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x6600E676),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                          child: const Center(
+                            child: Icon(
+                              Icons.check,
+                              size: 11,
+                              color: Colors.black,
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    // If locked (or tomorrow), show lock badge so user knows it's locked but can see the reward!
+                    if (isLocked)
+                      Positioned(
+                        right: 1,
+                        top: 1,
+                        child: Container(
+                          width: 19,
+                          height: 19,
+                          decoration: BoxDecoration(
+                            gradient: isTomorrow
+                                ? const LinearGradient(
+                                    colors: [
+                                      Color(0xFF00E5FF),
+                                      Color(0xFF0091EA)
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  )
+                                : const LinearGradient(
+                                    colors: [
+                                      Color(0xFFFFD54F),
+                                      Color(0xFFFF8F00)
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0xFF16032B),
+                              width: 1.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: (isTomorrow
+                                        ? const Color(0xFF00E5FF)
+                                        : Colors.amber)
+                                    .withValues(alpha: 0.5),
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.lock_rounded,
+                              size: 11,
+                              color: isTomorrow
+                                  ? Colors.black
+                                  : const Color(0xFF2E1500),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-                Text(
-                  isClaimed
-                      ? 'Claimed'
-                      : isAvailable
-                          ? 'READY!'
-                          : isTomorrow
-                              ? 'TOMORROW'
-                              : 'Locked',
-                  style: GoogleFonts.outfit(
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w700,
-                    color: isClaimed
-                        ? const Color(0xFF00E676)
-                        : isAvailable
-                            ? const Color(0xFFFFD54F)
-                            : isTomorrow
-                                ? const Color(0xFF00E5FF)
-                                : Colors.white38,
+              ),
+
+              // Coin Amount & Status Text
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text('🪙', style: TextStyle(fontSize: 11)),
+                      const SizedBox(width: 3),
+                      Text(
+                        '$coins',
+                        style: GoogleFonts.dynaPuff(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                          color: isAvailable
+                              ? const Color(0xFFFFD54F)
+                              : isClaimed
+                                  ? const Color(0xFF00E676)
+                                  : isTomorrow
+                                      ? const Color(0xFF00E5FF)
+                                      : Colors.white70,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-          ],
+                  Text(
+                    isClaimed
+                        ? 'Claimed'
+                        : isAvailable
+                            ? 'READY!'
+                            : isTomorrow
+                                ? 'TOMORROW'
+                                : 'Locked',
+                    style: GoogleFonts.outfit(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w700,
+                      color: isClaimed
+                          ? const Color(0xFF00E676)
+                          : isAvailable
+                              ? const Color(0xFFFFD54F)
+                              : isTomorrow
+                                  ? const Color(0xFF00E5FF)
+                                  : Colors.white38,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildDay7MegaChestCard(Map<String, dynamic> item) {
+    final bool isNarrow = MediaQuery.sizeOf(context).width < 380;
     final String status = item['status'] as String? ?? 'locked';
     final bool isClaimed = status == 'claimed';
     final bool isAvailable = status == 'available';
     final bool isTomorrow = !isClaimed && !isAvailable && (_currentStreak == 6);
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    final prizeBadge = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: isNarrow ? 8 : 10,
+        vertical: isNarrow ? 4 : 6,
+      ),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: LinearGradient(
-          colors: isTomorrow
-              ? const [Color(0xFF450D59), Color(0xFF1A0326)]
-              : const [Color(0xFF380845), Color(0xFF1E0329)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: Colors.black.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isTomorrow ? const Color(0xFF00E5FF) : const Color(0xFFFFD700),
-          width: 2.0,
+          color:
+              isTomorrow ? const Color(0xFF00E5FF) : const Color(0xFFFFD700),
+          width: 1.4,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isTomorrow
-                ? const Color(0xFF00E5FF).withValues(alpha: 0.3)
-                : const Color(0xFFFFD700).withValues(alpha: 0.25),
-            blurRadius: 18,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isClaimed
+                ? Icons.check_circle_rounded
+                : isAvailable
+                    ? Icons.lock_open_rounded
+                    : Icons.lock_rounded,
+            color:
+                isTomorrow ? const Color(0xFF00E5FF) : const Color(0xFFFFD700),
+            size: isNarrow ? 12 : 14,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            isTomorrow ? 'TOMORROW' : '+1,200 🪙',
+            style: GoogleFonts.dynaPuff(
+              fontSize: isNarrow ? 10 : 11,
+              fontWeight: FontWeight.w900,
+              color: isTomorrow
+                  ? const Color(0xFF00E5FF)
+                  : const Color(0xFFFFD700),
+            ),
           ),
         ],
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: isTomorrow
-                    ? const [Color(0xFF00E5FF), Color(0xFF7C4DFF)]
-                    : const [Color(0xFFFFD700), Color(0xFFFF8F00)],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: isTomorrow
-                      ? const Color(0xFF00E5FF).withValues(alpha: 0.4)
-                      : Colors.amber.withValues(alpha: 0.4),
-                  blurRadius: 12,
-                ),
-              ],
-            ),
-            child: const Center(
-              child: Text('👑', style: TextStyle(fontSize: 26)),
-            ),
+    );
+
+    return GestureDetector(
+      onTap: () {
+        if (isAvailable &&
+            !_claimedDays.contains(7) &&
+            !_isClaimingStreak &&
+            !_isRewardDialogActive) {
+          _claimStreakReward(day: 7);
+        }
+      },
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(
+          horizontal: isNarrow ? 12 : 16,
+          vertical: isNarrow ? 12 : 14,
+        ),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(
+            colors: isTomorrow
+                ? const [Color(0xFF450D59), Color(0xFF1A0326)]
+                : const [Color(0xFF380845), Color(0xFF1E0329)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'DAY 7 • MEGA CHEST',
-                        style: GoogleFonts.dynaPuff(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                          color: isTomorrow
-                              ? const Color(0xFF00E5FF)
-                              : const Color(0xFFFFD700),
+          border: Border.all(
+            color:
+                isTomorrow ? const Color(0xFF00E5FF) : const Color(0xFFFFD700),
+            width: 2.0,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: isTomorrow
+                  ? const Color(0xFF00E5FF).withValues(alpha: 0.3)
+                  : const Color(0xFFFFD700).withValues(alpha: 0.25),
+              blurRadius: 18,
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: isNarrow ? 42 : 50,
+              height: isNarrow ? 42 : 50,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: isTomorrow
+                      ? const [Color(0xFF00E5FF), Color(0xFF7C4DFF)]
+                      : const [Color(0xFFFFD700), Color(0xFFFF8F00)],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: isTomorrow
+                        ? const Color(0xFF00E5FF).withValues(alpha: 0.4)
+                        : Colors.amber.withValues(alpha: 0.4),
+                    blurRadius: 12,
+                  ),
+                ],
+              ),
+              child: Center(
+                child: Text('👑', style: TextStyle(fontSize: isNarrow ? 21 : 26)),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'DAY 7 • MEGA CHEST',
+                            style: GoogleFonts.dynaPuff(
+                              fontSize: isNarrow ? 12 : 13,
+                              fontWeight: FontWeight.w900,
+                              color: isTomorrow
+                                  ? const Color(0xFF00E5FF)
+                                  : const Color(0xFFFFD700),
+                            ),
+                            maxLines: 1,
+                          ),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 1.5),
+                        decoration: BoxDecoration(
+                          color: isTomorrow
+                              ? const Color(0xFF00E5FF).withValues(alpha: 0.2)
+                              : Colors.red.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: isTomorrow
+                                ? const Color(0xFF00E5FF)
+                                : Colors.redAccent,
+                            width: 1,
+                          ),
+                        ),
+                        child: Text(
+                          isTomorrow ? 'NEXT' : 'VIP',
+                          style: GoogleFonts.dynaPuff(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w900,
+                            color: isTomorrow
+                                ? const Color(0xFF00E5FF)
+                                : Colors.redAccent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    isClaimed
+                        ? '🎉 Grand Champion Chest Claimed!'
+                        : isAvailable
+                            ? '🔥 Day 7 Ready! Tap below to claim 1,200 Coins!'
+                            : isTomorrow
+                                ? '⭐ Unlocks Tomorrow! Get ready for +1,200 Coins!'
+                                : '${7 - _currentStreak} days streak remaining to unlock!',
+                    style: GoogleFonts.outfit(
+                      fontSize: 11,
+                      fontWeight:
+                          isTomorrow ? FontWeight.w700 : FontWeight.w500,
+                      color: isTomorrow
+                          ? const Color(0xFF00E5FF)
+                          : Colors.white.withValues(alpha: 0.75),
                     ),
-                    const SizedBox(width: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: isTomorrow
-                            ? const Color(0xFF00E5FF).withValues(alpha: 0.2)
-                            : Colors.red.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: isTomorrow
-                              ? const Color(0xFF00E5FF)
-                              : Colors.redAccent,
-                          width: 1,
-                        ),
-                      ),
-                      child: Text(
-                        isTomorrow ? 'NEXT' : 'VIP',
-                        style: GoogleFonts.dynaPuff(
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w900,
-                          color: isTomorrow
-                              ? const Color(0xFF00E5FF)
-                              : Colors.redAccent,
-                        ),
-                      ),
-                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (isNarrow) ...[
+                    const SizedBox(height: 6),
+                    prizeBadge,
                   ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  isClaimed
-                      ? '🎉 Grand Champion Chest Claimed!'
-                      : isAvailable
-                          ? '🔥 Day 7 Ready! Tap below to claim 1,200 Coins!'
-                          : isTomorrow
-                              ? '⭐ Unlocks Tomorrow! Get ready for +1,200 Coins!'
-                              : '${7 - _currentStreak} days streak remaining to unlock!',
-                  style: GoogleFonts.outfit(
-                    fontSize: 11,
-                    fontWeight: isTomorrow ? FontWeight.w700 : FontWeight.w500,
-                    color: isTomorrow
-                        ? const Color(0xFF00E5FF)
-                        : Colors.white.withValues(alpha: 0.75),
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-          // Big Prize Badge
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isTomorrow
-                    ? const Color(0xFF00E5FF)
-                    : const Color(0xFFFFD700),
-                width: 1.4,
+                ],
               ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  isClaimed
-                      ? Icons.check_circle_rounded
-                      : isAvailable
-                          ? Icons.lock_open_rounded
-                          : Icons.lock_rounded,
-                  color: isTomorrow
-                      ? const Color(0xFF00E5FF)
-                      : const Color(0xFFFFD700),
-                  size: 14,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  isTomorrow ? 'TOMORROW' : '+1,200 🪙',
-                  style: GoogleFonts.dynaPuff(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    color: isTomorrow
-                        ? const Color(0xFF00E5FF)
-                        : const Color(0xFFFFD700),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+            if (!isNarrow) ...[
+              const SizedBox(width: 8),
+              prizeBadge,
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -2343,6 +2950,58 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
 
           const SizedBox(height: 14),
 
+          if (_unclaimedPreviousTasks.isNotEmpty) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'UNCLAIMED QUESTS (${_unclaimedPreviousTasks.length})',
+                    maxLines: 1,
+                    style: GoogleFonts.dynaPuff(
+                      fontSize:
+                          MediaQuery.sizeOf(context).width < 360 ? 12 : 13.5,
+                      fontWeight: FontWeight.w900,
+                      color: const Color(0xFFFFD54F),
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _unclaimedPreviousTasks.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final prevTask = _unclaimedPreviousTasks[index];
+                return _buildPreviousTaskCard(prevTask, index);
+              },
+            ),
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  "TODAY'S QUESTS",
+                  style: GoogleFonts.dynaPuff(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w900,
+                    color: const Color(0xFF80D8FF),
+                    letterSpacing: 0.8,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+
           // Quests List
           ListView.separated(
             shrinkWrap: true,
@@ -2359,6 +3018,196 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     );
   }
 
+  Widget _buildPreviousTasksHeader() {
+    final bool isNarrow = MediaQuery.sizeOf(context).width < 360;
+    final int totalCoins = _unclaimedPreviousTasks.fold<int>(
+      0,
+      (sum, t) => sum + ((t['coins'] as num?)?.toInt() ?? 0),
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF3E1854), Color(0xFF210A33)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(
+          color: const Color(0xFFFFD54F).withValues(alpha: 0.7),
+          width: 1.4,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'UNCLAIMED PREVIOUS (${_unclaimedPreviousTasks.length})',
+                    maxLines: 1,
+                    style: GoogleFonts.dynaPuff(
+                      fontSize: isNarrow ? 11.5 : 12.5,
+                      fontWeight: FontWeight.w900,
+                      color: const Color(0xFFFFD54F),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Total +$totalCoins 🪙 ready to collect',
+                  style: GoogleFonts.outfit(
+                    fontSize: isNarrow ? 10.5 : 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          App3DButton.amber(
+            text: _isClaimingAllPrevious
+                ? 'CLAIMING ($_claimAllDone/$_claimAllTotal)'
+                : 'CLAIM ALL',
+            width: _isClaimingAllPrevious
+                ? (isNarrow ? 128 : 148)
+                : (isNarrow ? 96 : 112),
+            height: 38,
+            fontSize: 11.5,
+            isLoading: _isClaimingAllPrevious,
+            onPressed: (_isClaimingAllPrevious ||
+                    _isRewardDialogActive ||
+                    _claimingTaskId != null)
+                ? null
+                : _claimAllPreviousTasks,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPreviousTaskCard(Map<String, dynamic> task, int index) {
+    final int coins = (task['coins'] as num?)?.toInt() ?? 100;
+    final Color iconColor =
+        (task['iconColor'] as Color?) ?? const Color(0xFFFFD54F);
+    final String dateStr = task['dateString']?.toString() ?? '';
+    final String lockId = _previousTaskLockId(task);
+    final bool isClaimingThis = _claimingTaskId == lockId;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        color: Colors.white.withValues(alpha: 0.06),
+        border: Border.all(
+          color: const Color(0xFFFFD54F).withValues(alpha: 0.55),
+          width: 1.4,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: iconColor.withValues(alpha: 0.16),
+              border: Border.all(color: iconColor.withValues(alpha: 0.6)),
+            ),
+            child: Center(
+              child: Icon(
+                (task['icon'] as IconData?) ?? Icons.stars_rounded,
+                color: iconColor,
+                size: 22,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  task['title']?.toString() ?? 'Missed Bounty',
+                  style: GoogleFonts.dynaPuff(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (dateStr.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: const Color(0xFFFFD54F).withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Text(
+                      dateStr,
+                      style: GoogleFonts.outfit(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFFFFD54F),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('🪙', style: TextStyle(fontSize: 11)),
+                  const SizedBox(width: 3),
+                  Text(
+                    '+$coins',
+                    style: GoogleFonts.dynaPuff(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w900,
+                      color: const Color(0xFFFFD54F),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              App3DButton.amber(
+                text: 'CLAIM',
+                width: 78,
+                height: 36,
+                fontSize: 11,
+                isLoading: isClaimingThis,
+                onPressed: (_isRewardDialogActive ||
+                        _claimingTaskId != null ||
+                        _isClaimingAllPrevious)
+                    ? null
+                    : () => _claimPreviousTask(index),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTaskCard(Map<String, dynamic> task, int index) {
     final bool isCompleted = task['isCompleted'] as bool;
     final bool isClaimed = task['isClaimed'] as bool;
@@ -2368,13 +3217,16 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     final int coins = task['coins'] as int;
     final Color iconColor = task['iconColor'] as Color;
 
-    final double screenWidth = MediaQuery.of(context).size.width;
+    final double screenWidth = MediaQuery.sizeOf(context).width;
     final bool isSmallScreen = screenWidth < 360;
     final double titleFontSize = isSmallScreen ? 11.5 : 12.5;
-    final double buttonWidth = isSmallScreen ? 76 : 82;
+    final double buttonWidth = isSmallScreen ? 68 : 82;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
+      padding: EdgeInsets.symmetric(
+        horizontal: isSmallScreen ? 10 : 12,
+        vertical: 12,
+      ),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(18),
@@ -2391,56 +3243,38 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         children: [
           // Icon Box
           Container(
-            width: 40,
-            height: 40,
+            width: isSmallScreen ? 36 : 42,
+            height: isSmallScreen ? 36 : 42,
             decoration: BoxDecoration(
               color: iconColor.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: iconColor, width: 1.4),
             ),
-            child: Icon(task['icon'] as IconData, color: iconColor, size: 20),
+            child: Icon(
+              task['icon'] as IconData,
+              color: iconColor,
+              size: isSmallScreen ? 18 : 20,
+            ),
           ),
 
-          const SizedBox(width: 10),
+          SizedBox(width: isSmallScreen ? 8 : 10),
 
           // Details
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        task['title'] as String,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: true,
-                        style: GoogleFonts.dynaPuff(
-                          fontSize: titleFontSize,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          height: 1.15,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('🪙', style: TextStyle(fontSize: 11)),
-                        const SizedBox(width: 3),
-                        Text(
-                          '+$coins',
-                          style: GoogleFonts.dynaPuff(
-                            fontSize: isSmallScreen ? 11 : 12,
-                            fontWeight: FontWeight.w900,
-                            color: const Color(0xFFFFD54F),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                Text(
+                  task['title'] as String,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
+                  style: GoogleFonts.dynaPuff(
+                    fontSize: titleFontSize,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    height: 1.15,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -2489,11 +3323,31 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
 
           const SizedBox(width: 10),
 
-          // Action Button with Responsive Width
-          SizedBox(
-            width: buttonWidth,
-            height: 36,
-            child: isClaimed
+          // Reward + Action Button Column
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('🪙', style: TextStyle(fontSize: 11)),
+                  const SizedBox(width: 3),
+                  Text(
+                    '+$coins',
+                    style: GoogleFonts.dynaPuff(
+                      fontSize: isSmallScreen ? 11 : 12,
+                      fontWeight: FontWeight.w900,
+                      color: const Color(0xFFFFD54F),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              SizedBox(
+                width: buttonWidth,
+                height: 36,
+                child: isClaimed
                 ? Container(
                     decoration: BoxDecoration(
                       color: const Color(0xFF00E676).withValues(alpha: 0.18),
@@ -2529,7 +3383,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                         fontSize: isSmallScreen ? 10 : 10.5,
                         height: 36,
                         isLoading: _claimingTaskId == task['taskKey'],
-                        onPressed: (isClaimed || _isRewardDialogActive || _claimingTaskId != null || _isSpinning)
+                        onPressed: (isClaimed ||
+                                _isRewardDialogActive ||
+                                _claimingTaskId != null ||
+                                _isSpinning)
                             ? null
                             : () => _claimTask(index),
                       )
@@ -2541,6 +3398,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                         height: 36,
                         onPressed: () => _handleTaskNavigation(task),
                       ),
+              ),
+            ],
           ),
         ],
       ),
@@ -2696,7 +3555,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                             children: [
                               CustomPaint(
                                 size: const Size(264, 264),
-                                painter: _Wheel3DPainter(sectors: _wheelSectors),
+                                painter:
+                                    _Wheel3DPainter(sectors: _wheelSectors),
                               ),
                               for (int i = 0; i < _wheelSectors.length; i++)
                                 _buildWheelSegmentCoin(
@@ -2735,7 +3595,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                         border: Border.all(color: Colors.white, width: 2.6),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFFFFB300).withValues(alpha: 0.5),
+                            color:
+                                const Color(0xFFFFB300).withValues(alpha: 0.5),
                             blurRadius: 10,
                             offset: const Offset(0, 3),
                           ),
@@ -2838,16 +3699,24 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Colors.white12),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _buildPrizeChip(icon: '🪙', label: '50-600 Coins'),
-                Container(width: 1, height: 16, color: Colors.white24),
-                _buildPrizeChip(icon: '⭐', label: '800 Super Win'),
-                Container(width: 1, height: 16, color: Colors.white24),
-                _buildPrizeChip(
-                    icon: '👑', label: '1,200 Jackpot', isGold: true),
-              ],
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  _buildPrizeChip(icon: '🪙', label: '50-600 Coins'),
+                  const SizedBox(width: 10),
+                  Container(width: 1, height: 16, color: Colors.white24),
+                  const SizedBox(width: 10),
+                  _buildPrizeChip(icon: '⭐', label: '800 Super Win'),
+                  const SizedBox(width: 10),
+                  Container(width: 1, height: 16, color: Colors.white24),
+                  const SizedBox(width: 10),
+                  _buildPrizeChip(
+                      icon: '👑', label: '1,200 Jackpot', isGold: true),
+                ],
+              ),
             ),
           ),
         ],
@@ -2860,15 +3729,29 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     required String label,
     bool isGold = false,
   }) {
+    const textHeightBehavior = TextHeightBehavior(
+      applyHeightToFirstAscent: false,
+      applyHeightToLastDescent: false,
+    );
+
     return Row(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(icon, style: const TextStyle(fontSize: 14)),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Text(
+            icon,
+            style: const TextStyle(fontSize: 14, height: 1.0),
+          ),
+        ),
         const SizedBox(width: 5),
         Text(
           label,
+          textHeightBehavior: textHeightBehavior,
           style: GoogleFonts.dynaPuff(
             fontSize: 10.5,
+            height: 1.0,
             fontWeight: FontWeight.bold,
             color: isGold ? const Color(0xFFFFD54F) : Colors.white70,
           ),
@@ -3039,7 +3922,11 @@ class _Wheel3DPainter extends CustomPainter {
         ..shader = RadialGradient(
           colors: isGold
               ? [Colors.white, const Color(0xFFFFD54F), const Color(0xFFFF8F00)]
-              : [Colors.white, const Color(0xFF80D8FF), const Color(0xFF0091EA)],
+              : [
+                  Colors.white,
+                  const Color(0xFF80D8FF),
+                  const Color(0xFF0091EA)
+                ],
         ).createShader(Rect.fromCircle(center: dotCenter, radius: 2.0))
         ..style = PaintingStyle.fill;
       canvas.drawCircle(dotCenter, 2.0, bulbPaint);
@@ -3058,7 +3945,10 @@ class _Wheel3DPainter extends CustomPainter {
       final midAngle = startAngle + (arcAngle / 2);
       final sector = sectors[i];
       final List<Color> colors = (sector['colors'] as List<Color>?) ??
-          [sector['color'] as Color, (sector['color'] as Color).withValues(alpha: 0.7)];
+          [
+            sector['color'] as Color,
+            (sector['color'] as Color).withValues(alpha: 0.7)
+          ];
 
       // 3A. Radial shader: bright glossy luminous center, deep outer rim
       final segmentPaint = Paint()
@@ -3174,7 +4064,8 @@ class _Wheel3DPainter extends CustomPainter {
               Color(0xFFE65100),
               Color(0xFFFFF9C4),
             ],
-          ).createShader(Rect.fromCircle(center: Offset(tokenX, 0), radius: 13.5))
+          ).createShader(
+              Rect.fromCircle(center: Offset(tokenX, 0), radius: 13.5))
           ..style = PaintingStyle.fill,
       );
       // Inner deep glossy velvet medallion base
@@ -3184,7 +4075,8 @@ class _Wheel3DPainter extends CustomPainter {
         Paint()
           ..shader = const RadialGradient(
             colors: [Color(0xFF280645), Color(0xFF10011C)],
-          ).createShader(Rect.fromCircle(center: Offset(tokenX, 0), radius: 11)),
+          ).createShader(
+              Rect.fromCircle(center: Offset(tokenX, 0), radius: 11)),
       );
 
       // 3C-2. 3D Prize Pill Badge at x = innerRadius * 0.67

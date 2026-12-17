@@ -45,6 +45,7 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
 
   String _boyExpression = 'idle';
   bool _isGameOver = false;
+  int _pendingVisualCoins = 0;
   int? _shakingTileIndex;
 
   // Praise & Combo Streak System
@@ -118,26 +119,6 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
       });
 
     _loadPuzzle();
-
-    // Wordix-style interstitial ad after every 4 games
-    Prefs.incrementPlayCount().then((count) {
-      if (!mounted) return;
-      if (count % 4 == 0 && count != 0) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => AdPlaybackPage(
-                  isRewardAd: false,
-                  onAdComplete: () {},
-                ),
-              ),
-            );
-          }
-        });
-      }
-    });
   }
 
   void _loadPuzzle() {
@@ -376,6 +357,9 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
     HapticFeedback.heavyImpact();
 
     // Credit coins and save level immediately before delay/Ad so early exit never loses progress
+    if (mounted) {
+      setState(() => _pendingVisualCoins = 3);
+    }
     Provider.of<CoinProvider>(context, listen: false)
         .addCoins(3, isWinner: false, instant: true);
     final stars =
@@ -465,163 +449,183 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
       builder: (dialogContext) => PopScope(
         canPop: false,
         child: StatefulBuilder(
-          builder: (context, setDialogState) => Dialog(
-            backgroundColor: Colors.transparent,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(30),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                child: Container(
-                  padding: const EdgeInsets.all(26),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.25),
-                        blurRadius: 16,
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        "OUT OF LIVES!",
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Image.asset(
-                        'assets/out_of_moves.png',
-                        width: 170,
-                        height: 170,
-                        fit: BoxFit.contain,
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        "All balloons popped! Would you like to try again?",
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 26),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: App3DButton.amber(
-                              text: 'GIVE UP',
-                              height: 46,
-                              fontSize: 14,
-                              onPressed: isRetrying
-                                  ? null
-                                  : () {
-                                      Navigator.pop(dialogContext);
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => AdPlaybackPage(
-                                            isRewardAd: false,
-                                            onAdComplete: () {
-                                              if (!mounted) return;
-                                              Navigator.pushReplacement(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (_) =>
-                                                      BalloonSuccessScreen(
-                                                    isWin: false,
-                                                    level: widget.level,
-                                                    word: _puzzle.word,
-                                                    balloonsLeft: 0,
-                                                    alreadyCredited: true,
-                                                  ),
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                        ),
-                                      );
-                                    },
-                            ),
+          builder: (context, setDialogState) {
+            final double screenWidth = MediaQuery.sizeOf(context).width;
+            final double screenHeight = MediaQuery.sizeOf(context).height;
+            final bool isNarrow = screenWidth < 360;
+            final bool isShort = screenHeight < 560;
+            final bool stackButtons = screenWidth < 340;
+            final double artSize = isShort ? 105.0 : (isNarrow ? 130.0 : 170.0);
+
+            final giveUpBtn = App3DButton.amber(
+              text: 'GIVE UP',
+              height: 46,
+              fontSize: 14,
+              width: double.infinity,
+              onPressed: isRetrying
+                  ? null
+                  : () {
+                      Navigator.pop(dialogContext);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => AdPlaybackPage(
+                            isRewardAd: false,
+                            onAdComplete: () {
+                              if (!mounted) return;
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => BalloonSuccessScreen(
+                                    isWin: false,
+                                    level: widget.level,
+                                    word: _puzzle.word,
+                                    balloonsLeft: 0,
+                                    alreadyCredited: true,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: App3DButton.green(
-                              text: 'RETRY',
-                              height: 46,
-                              fontSize: 14,
-                              isLoading: isRetrying,
-                              onPressed: isRetrying
-                                  ? null
-                                  : () async {
-                                      final coinProvider =
-                                          Provider.of<CoinProvider>(
-                                        context,
-                                        listen: false,
-                                      );
-                                      setDialogState(() => isRetrying = true);
+                        ),
+                      );
+                    },
+            );
 
-                                      try {
-                                        final connectivity =
-                                            await Connectivity()
-                                                .checkConnectivity();
-                                        if (connectivity.contains(
-                                            ConnectivityResult.none)) {
-                                          Fluttertoast.showToast(
-                                              msg: "You're offline");
-                                          setDialogState(
-                                              () => isRetrying = false);
-                                          return;
-                                        }
+            final retryBtn = App3DButton.green(
+              text: 'RETRY',
+              height: 46,
+              fontSize: 14,
+              width: double.infinity,
+              isLoading: isRetrying,
+              onPressed: isRetrying
+                  ? null
+                  : () async {
+                      final coinProvider = Provider.of<CoinProvider>(
+                        context,
+                        listen: false,
+                      );
+                      setDialogState(() => isRetrying = true);
 
-                                        if (coinProvider.coins < 4) {
-                                          setDialogState(
-                                              () => isRetrying = false);
-                                          _showInsufficientCoinsDialog();
-                                          return;
-                                        }
+                      try {
+                        final connectivity =
+                            await Connectivity().checkConnectivity();
+                        if (connectivity.contains(ConnectivityResult.none)) {
+                          Fluttertoast.showToast(msg: "You're offline");
+                          setDialogState(() => isRetrying = false);
+                          return;
+                        }
 
-                                        await Future.delayed(
-                                            const Duration(milliseconds: 350));
-                                        await coinProvider.undoCoins(4);
-                                        AudioHelper().playMoneySound();
-                                        Fluttertoast.showToast(
-                                          msg: "4 coins deducted to retry",
-                                        );
+                        if (coinProvider.coins < 4) {
+                          setDialogState(() => isRetrying = false);
+                          _showInsufficientCoinsDialog();
+                          return;
+                        }
 
-                                        if (!dialogContext.mounted) return;
-                                        Navigator.pop(dialogContext);
-                                        setState(() {
-                                          _loadPuzzle();
-                                        });
-                                      } catch (e) {
-                                        if (dialogContext.mounted) {
-                                          setDialogState(
-                                              () => isRetrying = false);
-                                        }
-                                      }
-                                    },
-                            ),
+                        await Future.delayed(const Duration(milliseconds: 350));
+                        await coinProvider.undoCoins(4);
+                        AudioHelper().playMoneySound();
+                        Fluttertoast.showToast(
+                          msg: "4 coins deducted to retry",
+                        );
+
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        setState(() {
+                          _loadPuzzle();
+                        });
+                      } catch (e) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => isRetrying = false);
+                        }
+                      }
+                    },
+            );
+
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: EdgeInsets.symmetric(
+                horizontal: isNarrow ? 16 : 24,
+                vertical: 20,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(30),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      padding: EdgeInsets.all(isNarrow ? 18 : 26),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          width: 1.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.25),
+                            blurRadius: 16,
                           ),
                         ],
                       ),
-                    ],
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                "OUT OF LIVES!",
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: isNarrow ? 21 : 24,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: isShort ? 10 : 16),
+                            Image.asset(
+                              'assets/out_of_moves.png',
+                              width: artSize,
+                              height: artSize,
+                              fit: BoxFit.contain,
+                            ),
+                            SizedBox(height: isShort ? 8 : 12),
+                            Text(
+                              "All balloons popped! Would you like to try again?",
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: isNarrow ? 13.5 : 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            SizedBox(height: isShort ? 16 : 24),
+                            if (stackButtons) ...[
+                              retryBtn,
+                              const SizedBox(height: 10),
+                              giveUpBtn,
+                            ] else
+                              Row(
+                                children: [
+                                  Expanded(child: giveUpBtn),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: retryBtn),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
@@ -726,121 +730,146 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
     showDialog(
       context: context,
       barrierDismissible: true,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: Container(
-              padding: const EdgeInsets.all(26),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0F3057).withValues(alpha: 0.94),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 20,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+      builder: (ctx) {
+        final double screenWidth = MediaQuery.sizeOf(ctx).width;
+        final bool isNarrow = screenWidth < 360;
+        final bool stackButtons = screenWidth < 340;
+
+        final resumeBtn = App3DButton.green(
+          text: 'RESUME',
+          height: 44,
+          fontSize: 14,
+          width: double.infinity,
+          borderRadius: 22.0,
+          onPressed: () => Navigator.pop(ctx),
+        );
+
+        final menuBtn = App3DButton(
+          text: 'MENU',
+          height: 44,
+          fontSize: 14,
+          width: double.infinity,
+          borderRadius: 22.0,
+          gradientColors: const [
+            Color(0xFFFF5252),
+            Color(0xFFC62828),
+          ],
+          shadowColor: const Color(0xFF8E0000),
+          glowColor: const Color(0xFFFF5252),
+          onPressed: () {
+            Navigator.pop(ctx);
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const BalloonHomeScreen(),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Pause Icon Header
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF00E5FF), Color(0xFF0091EA)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF00E5FF).withValues(alpha: 0.5),
-                          blurRadius: 14,
-                        ),
-                      ],
+            );
+          },
+        );
+
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16 : 24,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  padding: EdgeInsets.all(isNarrow ? 20 : 26),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F3057).withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.25),
+                      width: 1.5,
                     ),
-                    child: const Icon(
-                      Icons.pause_rounded,
-                      color: Colors.white,
-                      size: 32,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'PAUSE GAME',
-                    style: GoogleFonts.fredoka(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Do you want to continue playing or exit to menu?',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      // RESUME BUTTON
-                      Expanded(
-                        child: App3DButton.green(
-                          text: 'RESUME',
-                          height: 44,
-                          fontSize: 14,
-                          borderRadius: 22.0,
-                          onPressed: () => Navigator.pop(ctx),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      // MENU / QUIT BUTTON
-                      Expanded(
-                        child: App3DButton(
-                          text: 'MENU',
-                          height: 44,
-                          fontSize: 14,
-                          borderRadius: 22.0,
-                          gradientColors: const [
-                            Color(0xFFFF5252),
-                            Color(0xFFC62828),
-                          ],
-                          shadowColor: const Color(0xFF8E0000),
-                          glowColor: const Color(0xFFFF5252),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            Navigator.pushReplacement(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const BalloonHomeScreen(),
-                              ),
-                            );
-                          },
-                        ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.35),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
                       ),
                     ],
                   ),
-                ],
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Pause Icon Header
+                        Container(
+                          width: isNarrow ? 48 : 56,
+                          height: isNarrow ? 48 : 56,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF00E5FF), Color(0xFF0091EA)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF00E5FF)
+                                    .withValues(alpha: 0.5),
+                                blurRadius: 14,
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            Icons.pause_rounded,
+                            color: Colors.white,
+                            size: isNarrow ? 28 : 32,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'PAUSE GAME',
+                            maxLines: 1,
+                            style: GoogleFonts.fredoka(
+                              fontSize: isNarrow ? 21 : 24,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Do you want to continue playing or exit to menu?',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.85),
+                            fontSize: isNarrow ? 13 : 14,
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        if (stackButtons) ...[
+                          resumeBtn,
+                          const SizedBox(height: 10),
+                          menuBtn,
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: resumeBtn),
+                              const SizedBox(width: 12),
+                              Expanded(child: menuBtn),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -848,147 +877,191 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
     showDialog(
       context: context,
       barrierDismissible: true,
-      builder: (dialogCtx) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.75),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  width: 1.5,
+      builder: (dialogCtx) {
+        final double screenWidth = MediaQuery.sizeOf(dialogCtx).width;
+        final bool isNarrow = screenWidth < 360;
+        final bool stackButtons = screenWidth < 340;
+
+        final coinsBtn = App3DButton.amber(
+          text: '10 COINS',
+          height: 46,
+          fontSize: 13,
+          width: double.infinity,
+          onPressed: () {
+            Navigator.pop(dialogCtx);
+            onConfirm();
+          },
+        );
+
+        final watchAdBtn = App3DButton.cyan(
+          text: 'WATCH AD',
+          height: 46,
+          fontSize: 13,
+          width: double.infinity,
+          onPressed: () {
+            Navigator.pop(dialogCtx);
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => AdPlaybackPage(
+                  isRewardAd: true,
+                  onAdComplete: () {
+                    if (actionType == 'extra_life') {
+                      _addExtraBalloon(useCoins: false);
+                    } else {
+                      _useHint(useCoins: false);
+                    }
+                  },
                 ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    actionType == 'extra_life' ? 'EXTRA LIFE' : 'GET HINT',
-                    style: GoogleFonts.fredoka(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
+            );
+          },
+        );
+
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16 : 24,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: Container(
+                  padding: EdgeInsets.all(isNarrow ? 20 : 24),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.75),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      width: 1.5,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    actionType == 'extra_life'
-                        ? 'Use 10 coins or watch an ad to restore 1 balloon life.'
-                        : 'Use 10 coins or watch an ad to reveal a letter.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 15,
-                      color: Colors.white.withValues(alpha: 0.9),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            actionType == 'extra_life'
+                                ? 'EXTRA LIFE'
+                                : 'GET HINT',
+                            maxLines: 1,
+                            style: GoogleFonts.fredoka(
+                              fontSize: isNarrow ? 21 : 24,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: isNarrow ? 12 : 14),
+                        Text(
+                          actionType == 'extra_life'
+                              ? 'Use 10 coins or watch an ad to restore 1 balloon life.'
+                              : 'Use 10 coins or watch an ad to reveal a letter.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: isNarrow ? 14 : 15,
+                            color: Colors.white.withValues(alpha: 0.9),
+                          ),
+                        ),
+                        SizedBox(height: isNarrow ? 20 : 26),
+                        if (stackButtons) ...[
+                          coinsBtn,
+                          const SizedBox(height: 10),
+                          watchAdBtn,
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: coinsBtn),
+                              const SizedBox(width: 12),
+                              Expanded(child: watchAdBtn),
+                            ],
+                          ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 26),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: App3DButton.amber(
-                          text: '10 COINS',
-                          height: 46,
-                          fontSize: 13,
-                          onPressed: () {
-                            Navigator.pop(dialogCtx);
-                            onConfirm();
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: App3DButton.cyan(
-                          text: 'WATCH AD',
-                          height: 46,
-                          fontSize: 13,
-                          onPressed: () {
-                            Navigator.pop(dialogCtx);
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => AdPlaybackPage(
-                                  isRewardAd: true,
-                                  onAdComplete: () {
-                                    if (actionType == 'extra_life') {
-                                      _addExtraBalloon(useCoins: false);
-                                    } else {
-                                      _useHint(useCoins: false);
-                                    }
-                                  },
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   void _showInsufficientCoinsDialog() {
     showDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.65),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  width: 1.5,
+      builder: (ctx) {
+        final bool isNarrow = MediaQuery.sizeOf(ctx).width < 360;
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16 : 24,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: Container(
+                  padding: EdgeInsets.all(isNarrow ? 20 : 28),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'NOT ENOUGH COINS',
+                            maxLines: 1,
+                            style: GoogleFonts.fredoka(
+                              fontSize: isNarrow ? 18 : 20,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'You need at least 10 coins or you can watch an ad.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: isNarrow ? 13 : 14,
+                            color: Colors.white.withValues(alpha: 0.8),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        App3DButton.cyan(
+                          text: 'OK',
+                          height: 44,
+                          width: 120,
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'NOT ENOUGH COINS',
-                    style: GoogleFonts.fredoka(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'You need at least 10 coins or you can watch an ad.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.white.withValues(alpha: 0.8),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  App3DButton.cyan(
-                    text: 'OK',
-                    height: 44,
-                    width: 120,
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -1006,41 +1079,53 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
           children: [
             BalloonSkyBackground(
               child: SafeArea(
-                child: Column(
-                  children: [
-                    // 1. Top Bar
-                    _buildTopBar(),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 550),
+                    child: Column(
+                      children: [
+                        // 1. Top Bar
+                        _buildTopBar(),
 
-                    const SizedBox(height: 6),
+                        const SizedBox(height: 6),
 
-                    // 2. Category & Emoji Badge
-                    _buildCategoryBadge(),
+                        // 2. Category & Emoji Badge
+                        _buildCategoryBadge(),
 
-                    const SizedBox(height: 10),
+                        const SizedBox(height: 10),
 
-                    // 3. Word Slots (e.g. [ G ] [ _ ] [ _ ] [ _ ])
-                    _buildWordSlots(),
+                        // 3. Word Slots (e.g. [ G ] [ _ ] [ _ ] [ _ ])
+                        _buildWordSlots(),
 
-                    // 4. Center Area: Floating Boy with 5 Balloons
-                    Expanded(
-                      child: Center(
-                        child: BalloonCharacterWidget(
-                          balloonsRemaining: _balloonsRemaining,
-                          expression: _boyExpression,
+                        // 4. Center Area: Floating Boy with 5 Balloons
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, charConstraints) {
+                              return Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: BalloonCharacterWidget(
+                                    balloonsRemaining: _balloonsRemaining,
+                                    expression: _boyExpression,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                         ),
-                      ),
+
+                        // 5. Balloon Lives Indicator Pill
+                        _buildLivesPill(),
+
+                        const SizedBox(height: 10),
+
+                        // 6. Bottom: The 10 or 12 Big 3D Letter Tiles
+                        _buildLetterTileGrid(),
+
+                        const SizedBox(height: 10),
+                      ],
                     ),
-
-                    // 5. Balloon Lives Indicator Pill
-                    _buildLivesPill(),
-
-                    const SizedBox(height: 10),
-
-                    // 6. Bottom: The 10 or 12 Big 3D Letter Tiles
-                    _buildLetterTileGrid(),
-
-                    const SizedBox(height: 10),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1168,20 +1253,21 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
   }
 
   Widget _buildTopBar() {
-    final double screenWidth = MediaQuery.of(context).size.width;
-    final bool isNarrow = screenWidth < 360;
+    final double screenWidth = MediaQuery.sizeOf(context).width;
+    final bool isUltraNarrow = screenWidth < 310;
+    final bool isNarrowTop = screenWidth < 380;
 
     return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: isNarrow ? 10.0 : 16.0,
+        horizontal: isUltraNarrow ? 8.0 : (isNarrowTop ? 10.0 : 16.0),
         vertical: 6.0,
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Left: 3D Back + Level pill button (same style as Word Scramble & Crossword)
+          // Left: 3D Back (+ Level on wider screens)
           App3DButton(
-            height: isNarrow ? 38 : 44,
+            height: isUltraNarrow ? 34 : (isNarrowTop ? 38 : 44),
             borderRadius: 22.0,
             depth: 3.5,
             gradientColors: const [
@@ -1193,7 +1279,7 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
             onPressed: _showPauseDialog,
             child: Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: isNarrow ? 8 : 10,
+                horizontal: isNarrowTop ? 9 : 12,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1201,50 +1287,76 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
                   Icon(
                     Icons.arrow_back_rounded,
                     color: Colors.white,
-                    size: isNarrow ? 18.0 : 20.0,
+                    size: isNarrowTop ? 18.0 : 20.0,
                   ),
-                  SizedBox(width: isNarrow ? 4.0 : 6.0),
-                  Text(
-                    isNarrow ? 'Lvl ${widget.level}' : 'Level ${widget.level}',
-                    style: GoogleFonts.fredoka(
-                      color: Colors.white,
-                      fontSize: isNarrow ? 12.5 : 14.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
+                  if (!isNarrowTop) ...[
+                    const SizedBox(width: 6.0),
+                    Text(
+                      'Level ${widget.level}',
+                      style: GoogleFonts.fredoka(
+                        color: Colors.white,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
           ),
 
-          // Center: Coin balance
-          const CoinBalanceWidget(),
+          SizedBox(width: isUltraNarrow ? 4 : 8),
 
-          // Right: Hint and Extra Life Buttons (same circular 3D CustomHintButton as Crossword & Scramble)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CustomHintButton(
-                icon: Icons.lightbulb_outline,
-                value: 10,
-                showCoin: true,
-                onPressed: () => _showConfirmationDialog(
-                  'hint',
-                  () => _useHint(),
+          // Center: Coin balance
+          Expanded(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Transform.scale(
+                  scale: isUltraNarrow ? 0.80 : (isNarrowTop ? 0.90 : 1.0),
+                  child: CoinBalanceWidget(
+                    pendingVisualCoins: _pendingVisualCoins,
+                  ),
                 ),
               ),
-              SizedBox(width: isNarrow ? 6.0 : 8.0),
-              CustomHintButton(
-                icon: Icons.favorite_rounded,
-                value: 10,
-                showCoin: true,
-                onPressed: () => _showConfirmationDialog(
-                  'extra_life',
-                  () => _addExtraBalloon(),
-                ),
+            ),
+          ),
+
+          SizedBox(width: isUltraNarrow ? 4 : 8),
+
+          // Right: Hint and Extra Life Buttons
+          Align(
+            alignment: Alignment.centerRight,
+            widthFactor: isUltraNarrow ? 0.74 : (isNarrowTop ? 0.86 : 1.0),
+            child: Transform.scale(
+              scale: isUltraNarrow ? 0.74 : (isNarrowTop ? 0.86 : 1.0),
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CustomHintButton(
+                    icon: Icons.lightbulb_outline,
+                    value: 10,
+                    showCoin: true,
+                    onPressed: () => _showConfirmationDialog(
+                      'hint',
+                      () => _useHint(),
+                    ),
+                  ),
+                  SizedBox(width: isNarrowTop ? 6.0 : 8.0),
+                  CustomHintButton(
+                    icon: Icons.favorite_rounded,
+                    value: 10,
+                    showCoin: true,
+                    onPressed: () => _showConfirmationDialog(
+                      'extra_life',
+                      () => _addExtraBalloon(),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -1252,8 +1364,10 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
   }
 
   Widget _buildCategoryBadge() {
+    final bool isNarrow = MediaQuery.sizeOf(context).width < 360;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      margin: EdgeInsets.symmetric(horizontal: isNarrow ? 12 : 16),
+      padding: EdgeInsets.symmetric(horizontal: isNarrow ? 12 : 16, vertical: 6),
       constraints: const BoxConstraints(maxWidth: 320),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.35),
@@ -1293,9 +1407,9 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
 
   Widget _buildWordSlots() {
     final chars = _puzzle.word.split('');
-    final screenW = MediaQuery.of(context).size.width;
+    final screenW = math.min(MediaQuery.sizeOf(context).width, 550.0);
     // Dynamically calculate slot dimensions so 3 to 8 letter words fit neatly on a single row
-    final horizontalPadding = 32.0;
+    const horizontalPadding = 32.0;
     final availableW = screenW - horizontalPadding;
     final spacing = chars.length >= 7 ? 6.0 : (chars.length >= 6 ? 7.0 : 8.0);
     final totalSpacing = spacing * (chars.length - 1);
@@ -1496,10 +1610,10 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
     required bool isWrong,
     required bool isCorrect,
   }) {
-    final screenW = MediaQuery.of(context).size.width;
+    final screenW = math.min(MediaQuery.sizeOf(context).width, 550.0);
     // With 4 items per row maximum, tiles fit comfortably on any screen width
     final maxAllowedW = (screenW - 56) / 4.0;
-    final tileSize = math.min(48.0, math.max(36.0, maxAllowedW - 7.0));
+    final tileSize = math.min(48.0, math.max(28.0, maxAllowedW - 7.0));
 
     // Colors according to state
     Color topColor;

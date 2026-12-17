@@ -171,6 +171,7 @@ class DailyService {
 
     try {
       final headers = await _getHeaders();
+      await _flushPendingTaskProgress(prefs, userId, todayStr, headers);
       final url = Uri.parse('$LURL/api/daily/status?gameName=$gameName');
       debugPrint('🔄 [DailyService] getDailyStatus URL: $url | userId: $userId');
       
@@ -320,17 +321,66 @@ class DailyService {
           if (root['streak'] == null && decoded['streak'] != null) {
             root['streak'] = decoded['streak'];
           }
-          final lastStreakClaim =
-              prefs.getString('daily_streak_claimed_date_$userId');
-          if (lastStreakClaim == todayStr && root['streak'] is Map) {
-            root['streak']['isTodayClaimed'] = true;
-            root['streak']['canClaim'] = false;
+          if (root['streak'] is Map) {
+            final streakMap = Map<String, dynamic>.from(root['streak'] as Map);
+            final String? cycleStart = streakMap['cycleStartDate']?.toString();
+            if (cycleStart != null && cycleStart.isNotEmpty) {
+              await prefs.setString(
+                  'daily_streak_cycle_start_$userId', cycleStart);
+            }
+            if (streakMap['claimedDays'] is List) {
+              final syncedDays = (streakMap['claimedDays'] as List)
+                  .map((e) => (e as num?)?.toInt())
+                  .whereType<int>()
+                  .toList();
+              await prefs.setStringList(
+                'daily_streak_claimed_days_$userId',
+                syncedDays.map((d) => d.toString()).toList(),
+              );
+              streakMap['claimedDays'] = syncedDays;
+            }
+            final int unlockedDay = (streakMap['unlockedDay'] as num?)?.toInt() ??
+                (streakMap['currentDay'] as num?)?.toInt() ??
+                1;
+            streakMap['unlockedDay'] = unlockedDay;
+            final List<int> claimedDays = (streakMap['claimedDays'] as List?)
+                    ?.map((e) => (e as num?)?.toInt())
+                    .whereType<int>()
+                    .toList() ??
+                [];
+            final List<int> claimableDays = (streakMap['claimableDays'] as List?)
+                    ?.map((e) => (e as num?)?.toInt())
+                    .whereType<int>()
+                    .toList() ??
+                [
+                  for (int d = 1; d <= unlockedDay; d++)
+                    if (!claimedDays.contains(d)) d
+                ];
+            streakMap['claimableDays'] = claimableDays;
+
+            final lastStreakClaim =
+                prefs.getString('daily_streak_claimed_date_$userId');
+            if (lastStreakClaim == todayStr && claimableDays.isEmpty) {
+              streakMap['isTodayClaimed'] = true;
+              streakMap['canClaim'] = false;
+            }
+            root['streak'] = streakMap;
           }
           if (root['spin'] == null && decoded['spin'] != null) {
             root['spin'] = decoded['spin'];
           }
           if (root['rewardsCatalog'] == null && decoded['rewardsCatalog'] != null) {
             root['rewardsCatalog'] = decoded['rewardsCatalog'];
+          }
+          final rawPrev = root['unclaimedPreviousTasks'] ??
+              decoded['unclaimedPreviousTasks'];
+          if (rawPrev is List) {
+            root['unclaimedPreviousTasks'] = rawPrev
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList();
+          } else {
+            root['unclaimedPreviousTasks'] = <Map<String, dynamic>>[];
           }
           root['success'] = true;
 
@@ -347,25 +397,59 @@ class DailyService {
     return await _getLocalDailyStatus(todayStr, userId: userId);
   }
 
+  int _computeUnlockedDay(String cycleStartStr, String todayStr) {
+    try {
+      final start = DateTime.parse(cycleStartStr);
+      final today = DateTime.parse(todayStr);
+      final diff = DateTime(today.year, today.month, today.day)
+          .difference(DateTime(start.year, start.month, start.day))
+          .inDays;
+      return (diff + 1).clamp(1, 7);
+    } catch (_) {
+      return 1;
+    }
+  }
+
+  Future<List<int>> _getStoredClaimedDays(
+      SharedPreferences prefs, String userId) async {
+    final raw = prefs.getStringList('daily_streak_claimed_days_$userId') ?? [];
+    return raw.map((e) => int.tryParse(e)).whereType<int>().toList();
+  }
+
+  Future<void> _saveClaimedDays(
+      SharedPreferences prefs, String userId, List<int> days) async {
+    final sorted = days.toSet().toList()..sort();
+    await prefs.setStringList(
+      'daily_streak_claimed_days_$userId',
+      sorted.map((d) => d.toString()).toList(),
+    );
+  }
+
   /// 2. POST /api/daily/claim-streak
-  Future<Map<String, dynamic>> claimStreak({String gameName = 'Wordix'}) async {
+  Future<Map<String, dynamic>> claimStreak({
+    String gameName = 'Wordix',
+    int? day,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final todayStr = _getTodayString();
     final userId = await _getUserId();
 
-    // 🛡️ Strict idempotency check: Never allow double claim today!
-    final lastClaim = prefs.getString('daily_streak_claimed_date_$userId');
-    if (lastClaim == todayStr) {
+    final storedClaimed = await _getStoredClaimedDays(prefs, userId);
+    if (day != null && storedClaimed.contains(day)) {
       return {
         'success': false,
-        'message': 'Already claimed today! Come back tomorrow.',
+        'message': 'Day $day already claimed!',
       };
     }
 
     try {
       final headers = await _getHeaders();
       final url = Uri.parse('$LURL/api/daily/claim-streak');
-      final body = json.encode({'gameName': gameName});
+      final payload = <String, dynamic>{'gameName': gameName};
+      if (day != null) {
+        payload['day'] = day;
+      }
+      final body = json.encode(payload);
 
       final response = await http
           .post(url, headers: headers, body: body)
@@ -375,10 +459,10 @@ class DailyService {
         final decoded = json.decode(response.body);
         if (decoded is Map<String, dynamic> && decoded['success'] == true) {
           final data = decoded['data'] ?? {};
-          final int claimedDay = (data['claimedDay'] as int?) ?? 1;
-          final coinsAwarded = (data['coinsAwarded'] as int?) ??
-              defaultRewardsConfig[(claimedDay - 1).clamp(0, 6)];
+          final int claimedDay = (data['claimedDay'] as int?) ?? day ?? 1;
 
+          final updatedDays = {...storedClaimed, claimedDay}.toList();
+          await _saveClaimedDays(prefs, userId, updatedDays);
           await prefs.setString('daily_streak_claimed_date_$userId', todayStr);
           await prefs.setInt('daily_streak_current_day_$userId',
               claimedDay >= 7 ? 1 : claimedDay + 1);
@@ -386,51 +470,202 @@ class DailyService {
           return decoded;
         }
       } else {
-        final decoded = json.decode(response.body);
-        if (decoded is Map<String, dynamic>) {
-          if (decoded['message']?.toString().toLowerCase().contains('already') == true) {
-            await prefs.setString('daily_streak_claimed_date_$userId', todayStr);
+        try {
+          final decoded = json.decode(response.body);
+          if (decoded is Map<String, dynamic>) {
+            if (decoded['message']?.toString().toLowerCase().contains('already') == true &&
+                day != null) {
+              await _saveClaimedDays(prefs, userId, [...storedClaimed, day]);
+            }
+            return {
+              'success': false,
+              'message': decoded['message'] ?? 'Already claimed.',
+            };
           }
-          return {
-            'success': false,
-            'message': decoded['message'] ?? 'Already claimed today.',
-          };
-        }
+        } catch (_) {}
         return {
           'success': false,
-          'message': 'Already claimed today. Please try again tomorrow.',
+          'message': 'Already claimed or unavailable.',
         };
       }
     } catch (e) {
       debugPrint('DailyService: claimStreak error: $e. Using local fallback.');
     }
 
-    // Local Fallback (only on network error)
-    final recheck = prefs.getString('daily_streak_claimed_date_$userId');
-    if (recheck == todayStr) {
+    return _claimStreakLocally(prefs, userId, todayStr, day: day);
+  }
+
+  Future<Map<String, dynamic>> _claimStreakLocally(
+    SharedPreferences prefs,
+    String userId,
+    String todayStr, {
+    int? day,
+  }) async {
+    String cycleStart =
+        prefs.getString('daily_streak_cycle_start_$userId') ?? todayStr;
+    await prefs.setString('daily_streak_cycle_start_$userId', cycleStart);
+
+    final int unlockedDay = _computeUnlockedDay(cycleStart, todayStr);
+    final claimedDays = await _getStoredClaimedDays(prefs, userId);
+
+    int? targetDay = day;
+    if (targetDay == null) {
+      for (int d = 1; d <= unlockedDay; d++) {
+        if (!claimedDays.contains(d)) {
+          targetDay = d;
+          break;
+        }
+      }
+    }
+
+    if (targetDay == null || targetDay > unlockedDay) {
       return {
         'success': false,
-        'message': 'Already claimed today! Come back tomorrow.',
+        'message': 'No claimable streak days available right now.',
       };
     }
 
-    int currentDay = prefs.getInt('daily_streak_current_day_$userId') ?? 1;
-    final rewardCoins = defaultRewardsConfig[(currentDay - 1).clamp(0, 6)];
+    if (claimedDays.contains(targetDay)) {
+      return {
+        'success': false,
+        'message': 'Day $targetDay already claimed!',
+      };
+    }
+
+    final rewardCoins = defaultRewardsConfig[(targetDay - 1).clamp(0, 6)];
     final currentCoins = prefs.getInt('user_coins') ?? 0;
     await prefs.setInt('user_coins', currentCoins + rewardCoins);
+    final updatedDays = {...claimedDays, targetDay}.toList()..sort();
+    await _saveClaimedDays(prefs, userId, updatedDays);
     await prefs.setString('daily_streak_claimed_date_$userId', todayStr);
     await prefs.setInt('daily_streak_current_day_$userId',
-        currentDay >= 7 ? 1 : currentDay + 1);
+        targetDay >= 7 ? 1 : targetDay + 1);
 
     return {
       'success': true,
-      'message': '🎉 Day $currentDay Reward Claimed Successfully!',
+      'message': '🎉 Day $targetDay Reward Claimed Successfully!',
       'data': {
-        'claimedDay': currentDay,
+        'claimedDay': targetDay,
         'coinsAwarded': rewardCoins,
-        'nextDay': currentDay >= 7 ? 1 : currentDay + 1,
+        'claimedDays': updatedDays,
+        'nextDay': targetDay >= 7 ? 1 : targetDay + 1,
       },
     };
+  }
+
+  String _pendingProgressKey(String userId, String todayStr) =>
+      'pending_task_progress_${userId}_$todayStr';
+
+  Future<void> _enqueuePendingTaskProgress(
+    SharedPreferences prefs,
+    String userId,
+    String todayStr,
+    String taskKey,
+    int increment,
+    String gameName,
+  ) async {
+    try {
+      final key = _pendingProgressKey(userId, todayStr);
+      final raw = prefs.getString(key);
+      final Map<String, dynamic> pending =
+          (raw != null && raw.isNotEmpty) ? json.decode(raw) : {};
+      final existing = pending[taskKey] as Map<String, dynamic>?;
+      final int currentInc = (existing?['increment'] as num?)?.toInt() ?? 0;
+      pending[taskKey] = {
+        'increment': currentInc + increment,
+        'gameName': gameName,
+      };
+      await prefs.setString(key, json.encode(pending));
+    } catch (_) {}
+  }
+
+  Future<void> _dequeuePendingTaskProgress(
+    SharedPreferences prefs,
+    String userId,
+    String todayStr,
+    String taskKey,
+    int increment,
+  ) async {
+    try {
+      final key = _pendingProgressKey(userId, todayStr);
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return;
+      final Map<String, dynamic> pending = json.decode(raw);
+      final existing = pending[taskKey] as Map<String, dynamic>?;
+      if (existing == null) return;
+      final int remaining =
+          ((existing['increment'] as num?)?.toInt() ?? 0) - increment;
+      if (remaining <= 0) {
+        pending.remove(taskKey);
+      } else {
+        existing['increment'] = remaining;
+        pending[taskKey] = existing;
+      }
+      if (pending.isEmpty) {
+        await prefs.remove(key);
+      } else {
+        await prefs.setString(key, json.encode(pending));
+      }
+    } catch (_) {}
+  }
+
+  Future<void>? _activeFlushFuture;
+  final Set<String> _inFlightTaskKeys = {};
+
+  Future<void> _flushPendingTaskProgress(
+    SharedPreferences prefs,
+    String userId,
+    String todayStr,
+    Map<String, String> headers,
+  ) async {
+    if (_activeFlushFuture != null) {
+      await _activeFlushFuture;
+      return;
+    }
+    _activeFlushFuture = () async {
+      try {
+        final key = _pendingProgressKey(userId, todayStr);
+        final raw = prefs.getString(key);
+        if (raw == null || raw.isEmpty) return;
+        final Map<String, dynamic> pending = json.decode(raw);
+        if (pending.isEmpty) return;
+
+        final url = Uri.parse('$LURL/api/daily/task-progress');
+        for (final entry in pending.entries.toList()) {
+          if (_inFlightTaskKeys.contains(entry.key)) continue;
+          final item = entry.value as Map<String, dynamic>?;
+          final int inc = (item?['increment'] as num?)?.toInt() ?? 0;
+          final String gName = item?['gameName']?.toString() ?? 'Wordix';
+          if (inc <= 0) {
+            await _dequeuePendingTaskProgress(
+                prefs, userId, todayStr, entry.key, inc);
+            continue;
+          }
+          try {
+            final response = await http
+                .post(
+                  url,
+                  headers: headers,
+                  body: json.encode({
+                    'taskKey': entry.key,
+                    'increment': inc,
+                    'gameName': gName,
+                  }),
+                )
+                .timeout(const Duration(seconds: 6));
+            if (response.statusCode == 200) {
+              await _dequeuePendingTaskProgress(
+                  prefs, userId, todayStr, entry.key, inc);
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }();
+    try {
+      await _activeFlushFuture;
+    } finally {
+      _activeFlushFuture = null;
+    }
   }
 
   /// 3. POST /api/daily/task-progress
@@ -451,7 +686,7 @@ class DailyService {
     final todayStr = _getTodayString();
     final userId = await _getUserId();
 
-    // 1. Update locally first (scoped to userId and date)
+    // 1. Update locally first (scoped to userId and date) & persist pending sync
     final progKey = 'task_progress_${userId}_${todayStr}_$taskKey';
     final isAlreadyClaimed =
         prefs.getBool('task_claimed_${userId}_${todayStr}_$taskKey') ?? false;
@@ -462,6 +697,8 @@ class DailyService {
     final int oldProg = prefs.getInt(progKey) ?? 0;
     final int localProg = oldProg + increment;
     await prefs.setInt(progKey, localProg);
+    await _enqueuePendingTaskProgress(
+        prefs, userId, todayStr, taskKey, increment, gameName);
 
     final target = (match['target'] as int?) ?? 2;
     final taskTitle = match['title']?.toString() ?? '';
@@ -475,6 +712,7 @@ class DailyService {
     bool backendJustCompleted = false;
 
     // 2. Sync to Backend
+    _inFlightTaskKeys.add(taskKey);
     try {
       final headers = await _getHeaders();
       final url = Uri.parse('$LURL/api/daily/task-progress');
@@ -489,6 +727,8 @@ class DailyService {
           .timeout(const Duration(seconds: 6));
 
       if (response.statusCode == 200) {
+        await _dequeuePendingTaskProgress(
+            prefs, userId, todayStr, taskKey, increment);
         backendResult = json.decode(response.body);
         if (backendResult != null && backendResult['data'] != null) {
           final data = backendResult['data'] as Map<String, dynamic>;
@@ -499,6 +739,8 @@ class DailyService {
       }
     } catch (e) {
       debugPrint('DailyService: updateTaskProgress backend error: $e');
+    } finally {
+      _inFlightTaskKeys.remove(taskKey);
     }
 
     final bool justCompleted =
@@ -611,33 +853,45 @@ class DailyService {
     required String taskKey,
     int coins = 100,
     String gameName = 'Wordix',
+    String? dateString,
+    bool skipCacheUpdate = false,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final todayStr = _getTodayString();
     final userId = await _getUserId();
+    final bool isPreviousDay = dateString != null &&
+        dateString.isNotEmpty &&
+        dateString != todayStr;
+    final String claimDateKey = isPreviousDay ? dateString : todayStr;
 
-    // 🛡️ Strict idempotency check: Never allow double task claim today!
+    // 🛡️ Strict idempotency check: Never allow double task claim for the target date!
     final bool isAlreadyClaimed =
-        prefs.getBool('task_claimed_${userId}_${todayStr}_$taskKey') ?? false;
+        prefs.getBool('task_claimed_${userId}_${claimDateKey}_$taskKey') ??
+            false;
     if (isAlreadyClaimed) {
       return {
         'success': false,
-        'message': 'Task reward already claimed today!',
+        'message': isPreviousDay
+            ? 'Previous task reward already claimed!'
+            : 'Task reward already claimed today!',
       };
     }
 
     try {
       final headers = await _getHeaders();
       final url = Uri.parse('$LURL/api/daily/claim-task');
-      final body = json.encode({
+      final payload = <String, dynamic>{
         'taskKey': taskKey,
         'gameName': gameName,
-      });
+        if (dateString != null && dateString.isNotEmpty)
+          'dateString': dateString,
+      };
+      final body = json.encode(payload);
 
-      debugPrint('🔄 [DailyService] claimTask: $taskKey -> $url');
+      debugPrint('🔄 [DailyService] claimTask: $taskKey (date: $claimDateKey) -> $url');
       final response = await http
           .post(url, headers: headers, body: body)
-          .timeout(const Duration(seconds: 8));
+          .timeout(const Duration(seconds: 15));
 
       debugPrint(
           '📥 [DailyService] claimTask [$taskKey] code: ${response.statusCode}, body: ${response.body}');
@@ -646,14 +900,24 @@ class DailyService {
         final decoded = json.decode(response.body);
         if (decoded is Map<String, dynamic> && decoded['success'] == true) {
           await prefs.setBool(
-              'task_claimed_${userId}_${todayStr}_$taskKey', true);
+              'task_claimed_${userId}_${claimDateKey}_$taskKey', true);
+          if (isPreviousDay && !skipCacheUpdate) {
+            await removePreviousTasksFromCache([
+              {'taskKey': taskKey, 'dateString': dateString},
+            ]);
+          }
           return decoded;
         }
       } else {
         // Server returned 400 (already claimed) or another non-200 status code
         // 🛡️ DO NOT fall through to Local Fallback! Mark claimed locally and return error!
         await prefs.setBool(
-            'task_claimed_${userId}_${todayStr}_$taskKey', true);
+            'task_claimed_${userId}_${claimDateKey}_$taskKey', true);
+        if (isPreviousDay && !skipCacheUpdate) {
+          await removePreviousTasksFromCache([
+            {'taskKey': taskKey, 'dateString': dateString},
+          ]);
+        }
         try {
           final decoded = json.decode(response.body);
           if (decoded is Map<String, dynamic>) {
@@ -670,11 +934,26 @@ class DailyService {
       }
     } catch (e) {
       debugPrint('DailyService: claimTask backend error: $e');
+      if (isPreviousDay) {
+        return {
+          'success': false,
+          'message':
+              'Internet connection required to claim previous day rewards.',
+        };
+      }
     }
 
-    // Local Fallback (ONLY on network exception when not already claimed)
+    if (isPreviousDay) {
+      return {
+        'success': false,
+        'message': 'Unable to claim previous day task right now.',
+      };
+    }
+
+    // Local Fallback (ONLY for today's tasks on network exception when not already claimed)
     final bool stillClaimed =
-        prefs.getBool('task_claimed_${userId}_${todayStr}_$taskKey') ?? false;
+        prefs.getBool('task_claimed_${userId}_${claimDateKey}_$taskKey') ??
+            false;
     if (stillClaimed) {
       return {
         'success': false,
@@ -682,7 +961,8 @@ class DailyService {
       };
     }
 
-    await prefs.setBool('task_claimed_${userId}_${todayStr}_$taskKey', true);
+    await prefs.setBool(
+        'task_claimed_${userId}_${claimDateKey}_$taskKey', true);
     final currentCoins = prefs.getInt('user_coins') ?? 0;
     await prefs.setInt('user_coins', currentCoins + coins);
 
@@ -696,6 +976,50 @@ class DailyService {
         'isClaimed': true,
       },
     };
+  }
+
+  /// Removes claimed previous-day tasks from the local status cache in a single write.
+  Future<void> removePreviousTasksFromCache(
+      List<Map<String, dynamic>> claimedItems) async {
+    if (claimedItems.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final userId = await _getUserId();
+      final todayStr = _getTodayString();
+      final cacheKey = 'daily_status_full_cache_${userId}_$todayStr';
+      final cachedStr = prefs.getString(cacheKey);
+      if (cachedStr == null || cachedStr.isEmpty) return;
+
+      final decoded = json.decode(cachedStr);
+      if (decoded is! Map<String, dynamic>) return;
+
+      bool matchesClaimed(dynamic item) {
+        if (item is! Map) return false;
+        final k = (item['taskKey'] ?? item['key'])?.toString() ?? '';
+        final d = item['dateString']?.toString() ?? '';
+        return claimedItems.any((c) =>
+            (c['taskKey'] ?? c['key'])?.toString() == k &&
+            (c['dateString']?.toString() ?? '') == d);
+      }
+
+      if (decoded['unclaimedPreviousTasks'] is List) {
+        decoded['unclaimedPreviousTasks'] =
+            (decoded['unclaimedPreviousTasks'] as List)
+                .where((item) => !matchesClaimed(item))
+                .toList();
+      }
+      if (decoded['data'] is Map &&
+          decoded['data']['unclaimedPreviousTasks'] is List) {
+        decoded['data']['unclaimedPreviousTasks'] =
+            (decoded['data']['unclaimedPreviousTasks'] as List)
+                .where((item) => !matchesClaimed(item))
+                .toList();
+      }
+
+      await prefs.setString(cacheKey, json.encode(decoded));
+    } catch (e) {
+      debugPrint('DailyService: removePreviousTasksFromCache error: $e');
+    }
   }
 
   /// 5. POST /api/daily/spin-wheel
@@ -815,9 +1139,26 @@ class DailyService {
     required String userId,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    final currentDay = prefs.getInt('daily_streak_current_day_$userId') ?? 1;
-    final isClaimed =
-        prefs.getString('daily_streak_claimed_date_$userId') == todayStr;
+    String cycleStart =
+        prefs.getString('daily_streak_cycle_start_$userId') ?? todayStr;
+    await prefs.setString('daily_streak_cycle_start_$userId', cycleStart);
+
+    List<int> claimedDays = await _getStoredClaimedDays(prefs, userId);
+    final lastClaimDate = prefs.getString('daily_streak_claimed_date_$userId');
+    if (claimedDays.length >= 7 && lastClaimDate != todayStr) {
+      cycleStart = todayStr;
+      claimedDays = [];
+      await prefs.setString('daily_streak_cycle_start_$userId', cycleStart);
+      await _saveClaimedDays(prefs, userId, claimedDays);
+    }
+
+    final int unlockedDay = _computeUnlockedDay(cycleStart, todayStr);
+    final List<int> claimableDays = [
+      for (int d = 1; d <= unlockedDay; d++)
+        if (!claimedDays.contains(d)) d
+    ];
+    final bool allUnlockedClaimed = claimableDays.isEmpty;
+
     final hasFreeSpin =
         prefs.getString('daily_last_spin_date_$userId') != todayStr;
     final adSpins =
@@ -828,19 +1169,23 @@ class DailyService {
       'date': todayStr,
       'gameName': 'Wordix',
       'streak': {
-        'currentDay': currentDay,
-        'currentStreak': currentDay,
-        'isTodayClaimed': isClaimed,
-        'canClaim': !isClaimed,
+        'currentDay': unlockedDay,
+        'unlockedDay': unlockedDay,
+        'claimedDays': claimedDays,
+        'claimableDays': claimableDays,
+        'cycleStartDate': cycleStart,
+        'currentStreak': unlockedDay,
+        'isTodayClaimed': allUnlockedClaimed,
+        'canClaim': !allUnlockedClaimed,
         'cycle': 1,
-        'totalDaysClaimed': currentDay - (isClaimed ? 0 : 1),
+        'totalDaysClaimed': claimedDays.length,
       },
       'rewardsCatalog': List.generate(7, (index) {
         final dayNum = index + 1;
         String status = 'locked';
-        if (dayNum < currentDay || (dayNum == currentDay && isClaimed)) {
+        if (claimedDays.contains(dayNum)) {
           status = 'claimed';
-        } else if (dayNum == currentDay && !isClaimed) {
+        } else if (dayNum <= unlockedDay) {
           status = 'available';
         }
         return {

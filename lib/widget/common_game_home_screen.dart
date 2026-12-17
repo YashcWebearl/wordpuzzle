@@ -1,4 +1,5 @@
 // ignore_for_file: avoid_print
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:confetti/confetti.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -123,11 +124,13 @@ class _CommonGameHomeScreenState extends State<CommonGameHomeScreen> {
 
   Future<void> _addCoins(int coins, String source) async {
     try {
-      await _coinGrantKey.currentState?.showReward(
-        coins: coins,
-        source: source,
-        syncServer: false,
-      );
+      await Provider.of<CoinProvider>(context, listen: false)
+          .addCoins(coins, instant: true);
+      AudioHelper().playMoneySound();
+      _confettiController.play();
+      if (mounted) {
+        showAdRewardSnackBar(context, coins);
+      }
     } catch (e) {
       debugPrint("Error in addCoins: $e");
     }
@@ -141,128 +144,156 @@ class _CommonGameHomeScreenState extends State<CommonGameHomeScreen> {
     showDialog(
       context: context,
       barrierDismissible: true,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
+        final double screenWidth = MediaQuery.sizeOf(dialogContext).width;
+        final bool isNarrow = screenWidth < 360;
+        final bool stackButtons = screenWidth < 340;
+
+        final cancelButton = App3DButton(
+          height: 44.0,
+          borderRadius: 14.0,
+          fontSize: isNarrow ? 12.5 : 14.0,
+          width: double.infinity,
+          gradientColors: const [
+            Color(0xFF37474F),
+            Color(0xFF263238),
+          ],
+          shadowColor: const Color(0xFF102027),
+          textColor: Colors.white70,
+          text: 'CANCEL',
+          onPressed: () => Navigator.pop(dialogContext),
+        );
+
+        final exitHubButton = App3DButton(
+          height: 44.0,
+          borderRadius: 14.0,
+          fontSize: isNarrow ? 12.5 : 14.0,
+          width: double.infinity,
+          gradientColors: [
+            widget.accentColor,
+            widget.primaryColor,
+          ],
+          shadowColor: widget.primaryColor.withValues(alpha: 0.5),
+          textColor: Colors.white,
+          text: 'EXIT HUB',
+          onPressed: () {
+            Navigator.pop(dialogContext);
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const GameSelectionScreen(),
+              ),
+              (route) => false,
+            );
+          },
+        );
+
         return AlertDialog(
           backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16.0 : 24.0,
+            vertical: 24.0,
+          ),
           contentPadding: EdgeInsets.zero,
-          content: ClipRRect(
-            borderRadius: BorderRadius.circular(24.0),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 24.0, vertical: 24.0),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1A1A2E).withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(24.0),
-                  border: Border.all(
-                    color: widget.primaryColor.withValues(alpha: 0.5),
-                    width: 1.5,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24.0),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isNarrow ? 18.0 : 24.0,
+                    vertical: isNarrow ? 20.0 : 24.0,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: widget.primaryColor.withValues(alpha: 0.3),
-                      blurRadius: 28,
-                      offset: const Offset(0, 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1A1A2E).withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(24.0),
+                    border: Border.all(
+                      color: widget.primaryColor.withValues(alpha: 0.5),
+                      width: 1.5,
                     ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 58.0,
-                      height: 58.0,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: [
-                            widget.accentColor,
-                            widget.primaryColor,
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: widget.primaryColor.withValues(alpha: 0.4),
-                            blurRadius: 14,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
+                    boxShadow: [
+                      BoxShadow(
+                        color: widget.primaryColor.withValues(alpha: 0.3),
+                        blurRadius: 28,
+                        offset: const Offset(0, 8),
                       ),
-                      child: const Icon(
-                        Icons.videogame_asset_rounded,
-                        color: Colors.white,
-                        size: 30,
-                      ),
-                    ),
-                    const SizedBox(height: 16.0),
-                    Text(
-                      'RETURN TO HUB?',
-                      style: GoogleFonts.fredoka(
-                        fontSize: 20.0,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                    const SizedBox(height: 8.0),
-                    Text(
-                      'Are you sure you want to exit to the Arcade Game Hub?',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.fredoka(
-                        fontSize: 13.0,
-                        fontWeight: FontWeight.w400,
-                        color: Colors.white70,
-                      ),
-                    ),
-                    const SizedBox(height: 22.0),
-                    Row(
+                    ],
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: App3DButton(
-                            height: 44.0,
-                            borderRadius: 14.0,
-                            gradientColors: const [
-                              Color(0xFF37474F),
-                              Color(0xFF263238),
+                        Container(
+                          width: isNarrow ? 50.0 : 58.0,
+                          height: isNarrow ? 50.0 : 58.0,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              colors: [
+                                widget.accentColor,
+                                widget.primaryColor,
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color:
+                                    widget.primaryColor.withValues(alpha: 0.4),
+                                blurRadius: 14,
+                                offset: const Offset(0, 4),
+                              ),
                             ],
-                            shadowColor: const Color(0xFF102027),
-                            textColor: Colors.white70,
-                            text: 'CANCEL',
-                            onPressed: () => Navigator.pop(context),
+                          ),
+                          child: Icon(
+                            Icons.videogame_asset_rounded,
+                            color: Colors.white,
+                            size: isNarrow ? 26 : 30,
                           ),
                         ),
-                        const SizedBox(width: 12.0),
-                        Expanded(
-                          child: App3DButton(
-                            height: 44.0,
-                            borderRadius: 14.0,
-                            gradientColors: [
-                              widget.accentColor,
-                              widget.primaryColor,
-                            ],
-                            shadowColor:
-                                widget.primaryColor.withValues(alpha: 0.5),
-                            textColor: Colors.white,
-                            text: 'EXIT HUB',
-                            onPressed: () {
-                              Navigator.pop(context);
-                              Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) =>
-                                      const GameSelectionScreen(),
-                                ),
-                                (route) => false,
-                              );
-                            },
+                        SizedBox(height: isNarrow ? 12.0 : 16.0),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'RETURN TO HUB?',
+                            maxLines: 1,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.fredoka(
+                              fontSize: isNarrow ? 18.0 : 20.0,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 1.0,
+                            ),
                           ),
                         ),
+                        const SizedBox(height: 8.0),
+                        Text(
+                          'Are you sure you want to exit to the Arcade Game Hub?',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.fredoka(
+                            fontSize: isNarrow ? 12.5 : 13.0,
+                            fontWeight: FontWeight.w400,
+                            color: Colors.white70,
+                          ),
+                        ),
+                        SizedBox(height: isNarrow ? 18.0 : 22.0),
+                        if (stackButtons) ...[
+                          exitHubButton,
+                          const SizedBox(height: 10.0),
+                          cancelButton,
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: cancelButton),
+                              const SizedBox(width: 12.0),
+                              Expanded(child: exitHubButton),
+                            ],
+                          ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -558,45 +589,50 @@ class _CommonGameHomeScreenState extends State<CommonGameHomeScreen> {
                     ),
                   ],
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // Accent Line
-                    Container(
-                      width: 36,
-                      height: 2.5,
-                      decoration: BoxDecoration(
-                        color: widget.accentColor,
-                        borderRadius: BorderRadius.circular(2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: widget.accentColor,
-                            blurRadius: 8,
-                          ),
-                        ],
+                padding: EdgeInsets.all(size * 0.08),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // Accent Line
+                      Container(
+                        width: (size * 0.18).clamp(22.0, 36.0),
+                        height: 2.5,
+                        decoration: BoxDecoration(
+                          color: widget.accentColor,
+                          borderRadius: BorderRadius.circular(2),
+                          boxShadow: [
+                            BoxShadow(
+                              color: widget.accentColor,
+                              blurRadius: 8,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'LVL',
-                      style: TextStyle(
-                        fontSize: 14,
-                        letterSpacing: 4,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.white70,
+                      SizedBox(height: (size * 0.03).clamp(3.0, 6.0)),
+                      Text(
+                        'LVL',
+                        style: TextStyle(
+                          fontSize: (size * 0.07).clamp(10.0, 14.0),
+                          letterSpacing: (size * 0.02).clamp(2.5, 4.0),
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white70,
+                        ),
                       ),
-                    ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      const SizedBox(height: 2),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: size * 0.05),
                         child: Text(
                           '${widget.currentLevel}',
                           style: TextStyle(
-                            fontSize: widget.currentLevel > 99 ? 52 : 62,
+                            fontSize: (size *
+                                    (widget.currentLevel > 99 ? 0.24 : 0.29))
+                                .clamp(28.0, 60.0),
                             fontWeight: FontWeight.w900,
                             color: Colors.white,
-                            height: 1.05,
+                            height: 1.0,
                             shadows: [
                               Shadow(
                                 color: widget.accentColor,
@@ -611,8 +647,8 @@ class _CommonGameHomeScreenState extends State<CommonGameHomeScreen> {
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -626,7 +662,9 @@ class _CommonGameHomeScreenState extends State<CommonGameHomeScreen> {
                 alignment: Alignment.topCenter,
                 child: Container(
                   width: 2,
-                  height: index % 2 == 0 ? 10 : 6,
+                  height: index % 2 == 0
+                      ? (size * 0.05).clamp(6.0, 10.0)
+                      : (size * 0.03).clamp(4.0, 6.0),
                   margin: EdgeInsets.only(top: size * 0.02),
                   decoration: BoxDecoration(
                     color: index % 2 == 0
@@ -643,12 +681,73 @@ class _CommonGameHomeScreenState extends State<CommonGameHomeScreen> {
     );
   }
 
+  Widget _buildTopBar() {
+    final bool isNarrow = MediaQuery.sizeOf(context).width < 380;
+
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: isNarrow ? 10.0 : 16.0,
+        vertical: 8.0,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          if (isNarrow)
+            GestureDetector(
+              onTap: _showReturnToHubDialog,
+              child: Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: widget.accentColor.withValues(alpha: 0.7),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: widget.accentColor.withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: Colors.white,
+                  size: 16,
+                ),
+              ),
+            )
+          else
+            App3DButton(
+              text: 'ARCADE HUB',
+              icon: Icons.arrow_back_ios_new_rounded,
+              gradientColors: _effectiveArcadeHubGradient,
+              shadowColor: _effectiveArcadeHubShadow,
+              glowColor: null,
+              textColor: Colors.white,
+              iconColor: widget.accentColor,
+              height: 42,
+              depth: 3.5,
+              fontSize: 12.5,
+              borderRadius: 20.0,
+              onPressed: _showReturnToHubDialog,
+            ),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: CoinBalanceWidget(key: _topCoinKey),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final screenSize = MediaQuery.of(context).size;
-    final isCompact = screenSize.height < 700;
-    final double dialSize = isCompact ? 170.0 : 200.0;
-
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -690,192 +789,237 @@ class _CommonGameHomeScreenState extends State<CommonGameHomeScreen> {
               child: Column(
                 children: [
                   // Top HUD: Arcade Hub Button on Left & Coins on Right
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16.0, vertical: 8.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        App3DButton(
-                          text: 'ARCADE HUB',
-                          icon: Icons.arrow_back_ios_new_rounded,
-                          gradientColors: _effectiveArcadeHubGradient,
-                          shadowColor: _effectiveArcadeHubShadow,
-                          glowColor: null,
-                          textColor: Colors.white,
-                          iconColor: widget.accentColor,
-                          height: 42,
-                          depth: 3.5,
-                          fontSize: 12.5,
-                          borderRadius: 20.0,
-                          onPressed: _showReturnToHubDialog,
-                        ),
-                        CoinBalanceWidget(key: _topCoinKey),
-                      ],
-                    ),
-                  ),
+                  _buildTopBar(),
 
-                  // Middle Content: Fully Unboxed Design matching Target Image 1
+                  // Middle Content: Responsive centered layout (no ScreenUtil)
                   Expanded(
-                    child: SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox(height: isCompact ? 8.0 : 16.0),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final double maxW = constraints.maxWidth;
+                        final double maxH = constraints.maxHeight;
+                        final bool isNarrow = maxW < 360;
+                        final bool isShort = maxH < 540;
+                        final double horizontalPad = isNarrow ? 16.0 : 24.0;
+                        final double dialSize = math
+                            .min(maxW * 0.48, maxH * 0.30)
+                            .clamp(135.0, 200.0);
+                        final double buttonWidth =
+                            (maxW - horizontalPad * 2).clamp(200.0, 360.0);
+                        final double playHeight = isShort ? 46.0 : 52.0;
+                        final double secondaryHeight = isShort ? 44.0 : 48.0;
+                        final double btnGap = isShort ? 10.0 : 14.0;
 
-                          // Game Hero Logo
-                          widget.logoWidget,
+                        return SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: horizontalPad,
+                            vertical: 10,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight:
+                                  (maxH - 20).clamp(0.0, double.infinity),
+                            ),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 440),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(height: isShort ? 4.0 : 10.0),
 
-                          SizedBox(height: isCompact ? 14.0 : 24.0),
+                                    // Game Hero Logo
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxHeight: isShort ? 92.0 : 130.0,
+                                        maxWidth: buttonWidth,
+                                      ),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: widget.logoWidget,
+                                      ),
+                                    ),
 
-                          // Circular Level Dial (No ugly box!)
-                          _buildCircularLevelDial(dialSize),
+                                    SizedBox(height: isShort ? 10.0 : 18.0),
 
-                          SizedBox(height: isCompact ? 20.0 : 32.0),
-                          SizedBox(height: 25),
+                                    // Circular Level Dial
+                                    _buildCircularLevelDial(dialSize),
 
-                          // Action Buttons (Wrapped in IgnorePointer to block taps during loading/navigation)
-                          IgnorePointer(
-                            ignoring: _isPlayButtonTapped || _isNavigating,
-                            child: Column(
-                              children: [
-                                // 1. PLAY NOW (3D Pill Button)
-                                App3DButton(
-                                  text: 'PLAY NOW',
-                                  icon: Icons.play_arrow_rounded,
-                                  isLoading: _isPlayButtonTapped,
-                                  height: 52,
-                                  fontSize: 17,
-                                  borderRadius: 26.0,
-                                  width: double.infinity,
-                                  gradientColors: widget.playButtonGradient ??
-                                      [
-                                        widget.accentColor,
-                                        widget.primaryColor,
-                                      ],
-                                  shadowColor: widget.playButtonShadow ??
-                                      widget.primaryColor
-                                          .withValues(alpha: 0.6),
-                                  glowColor: widget.accentColor,
-                                  textColor: widget.playButtonTextColor ??
-                                      Colors.white,
-                                  iconColor: widget.playButtonTextColor ??
-                                      Colors.white,
-                                  onPressed:
-                                      (_isPlayButtonTapped || _isNavigating)
-                                          ? null
-                                          : _handlePlayButton,
-                                ),
+                                    SizedBox(height: isShort ? 18.0 : 28.0),
 
-                                const SizedBox(height: 14.0),
-
-                                // 2. WATCH & EARN (3D Pill Button with Coin)
-                                App3DButton.amber(
-                                  text: 'WATCH & EARN',
-                                  icon: Icons.play_circle_fill_rounded,
-                                  coinBadge: true,
-                                  height: 50,
-                                  fontSize: 15,
-                                  width: double.infinity,
-                                  borderRadius: 25.0,
-                                  onPressed: (_isPlayButtonTapped ||
-                                          _isNavigating)
-                                      ? null
-                                      : () {
-                                          if (_isPlayButtonTapped ||
-                                              _isNavigating) return;
-                                          setState(() => _isNavigating = true);
-                                          checkInternetAndProceed(context,
-                                              () async {
-                                            await Navigator.push(
-                                              context,
-                                              MaterialPageRoute(
-                                                builder: (context) =>
-                                                    AdPlaybackPage(
-                                                  isRewardAd: true,
-                                                  onAdComplete: () =>
-                                                      _addCoins(5, 'Ad Reward'),
-                                                ),
-                                              ),
-                                            );
-                                            if (mounted) {
-                                              setState(
-                                                  () => _isNavigating = false);
-                                            }
-                                          });
-                                        },
-                                ),
-
-                                const SizedBox(height: 14.0),
-
-                                // 3. SETTINGS (3D Pill Button with Cog)
-                                App3DButton(
-                                  text: 'SETTINGS',
-                                  icon: Icons.settings_rounded,
-                                  height: 48,
-                                  fontSize: 14.5,
-                                  width: double.infinity,
-                                  borderRadius: 24.0,
-                                  gradientColors: _effectiveSettingsGradient,
-                                  shadowColor: _effectiveSettingsShadow,
-                                  textColor: Colors.white,
-                                  onPressed: (_isPlayButtonTapped ||
-                                          _isNavigating)
-                                      ? null
-                                      : () async {
-                                          if (_isPlayButtonTapped ||
-                                              _isNavigating) return;
-                                          setState(() => _isNavigating = true);
-                                          await Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  const SettingsPage(),
+                                    // Action Buttons (Wrapped in IgnorePointer to block taps during loading/navigation)
+                                    IgnorePointer(
+                                      ignoring:
+                                          _isPlayButtonTapped || _isNavigating,
+                                      child: SizedBox(
+                                        width: buttonWidth,
+                                        child: Column(
+                                          children: [
+                                            // 1. PLAY NOW (3D Pill Button)
+                                            App3DButton(
+                                              text: 'PLAY NOW',
+                                              icon: Icons.play_arrow_rounded,
+                                              isLoading: _isPlayButtonTapped,
+                                              height: playHeight,
+                                              fontSize: isNarrow ? 15.5 : 17,
+                                              borderRadius: playHeight / 2,
+                                              width: buttonWidth,
+                                              gradientColors:
+                                                  widget.playButtonGradient ??
+                                                      [
+                                                        widget.accentColor,
+                                                        widget.primaryColor,
+                                                      ],
+                                              shadowColor:
+                                                  widget.playButtonShadow ??
+                                                      widget.primaryColor
+                                                          .withValues(
+                                                              alpha: 0.6),
+                                              glowColor: widget.accentColor,
+                                              textColor:
+                                                  widget.playButtonTextColor ??
+                                                      Colors.white,
+                                              iconColor:
+                                                  widget.playButtonTextColor ??
+                                                      Colors.white,
+                                              onPressed: (_isPlayButtonTapped ||
+                                                      _isNavigating)
+                                                  ? null
+                                                  : _handlePlayButton,
                                             ),
-                                          );
-                                          if (mounted) {
-                                            setState(
-                                                () => _isNavigating = false);
-                                          }
-                                        },
-                                ),
 
-                                // 4. (Optional) SELECT LEVEL
-                                if (widget.onSelectLevel != null) ...[
-                                  const SizedBox(height: 14.0),
-                                  App3DButton(
-                                    text: 'SELECT LEVEL',
-                                    icon: Icons.grid_view_rounded,
-                                    height: 48,
-                                    fontSize: 14.5,
-                                    width: double.infinity,
-                                    borderRadius: 24.0,
-                                    gradientColors: [
-                                      widget.accentColor,
-                                      widget.primaryColor,
-                                    ],
-                                    shadowColor: widget.primaryColor
-                                        .withValues(alpha: 0.6),
-                                    textColor: Colors.white,
-                                    onPressed:
-                                        (_isPlayButtonTapped || _isNavigating)
-                                            ? null
-                                            : () {
-                                                if (_isPlayButtonTapped ||
-                                                    _isNavigating) return;
-                                                widget.onSelectLevel!();
-                                              },
-                                  ),
-                                ],
-                              ],
+                                            SizedBox(height: btnGap),
+
+                                            // 2. WATCH & EARN (3D Pill Button with Coin)
+                                            App3DButton.amber(
+                                              text: 'WATCH & EARN',
+                                              icon: Icons
+                                                  .play_circle_fill_rounded,
+                                              coinBadge: true,
+                                              height:
+                                                  isShort ? 45.0 : 50.0,
+                                              fontSize: isNarrow ? 13.5 : 15,
+                                              width: buttonWidth,
+                                              borderRadius: 25.0,
+                                              onPressed: (_isPlayButtonTapped ||
+                                                      _isNavigating)
+                                                  ? null
+                                                  : () {
+                                                      if (_isPlayButtonTapped ||
+                                                          _isNavigating) return;
+                                                      setState(() =>
+                                                          _isNavigating = true);
+                                                      checkInternetAndProceed(
+                                                          context, () async {
+                                                        await Navigator.push(
+                                                          context,
+                                                          MaterialPageRoute(
+                                                            builder:
+                                                                (context) =>
+                                                                    AdPlaybackPage(
+                                                              isRewardAd: true,
+                                                              onAdComplete: () =>
+                                                                  _addCoins(
+                                                                      5,
+                                                                      'Ad Reward'),
+                                                            ),
+                                                          ),
+                                                        );
+                                                        if (mounted) {
+                                                          setState(() =>
+                                                              _isNavigating =
+                                                                  false);
+                                                        }
+                                                      });
+                                                    },
+                                            ),
+
+                                            SizedBox(height: btnGap),
+
+                                            // 3. SETTINGS (3D Pill Button with Cog)
+                                            App3DButton(
+                                              text: 'SETTINGS',
+                                              icon: Icons.settings_rounded,
+                                              height: secondaryHeight,
+                                              fontSize: isNarrow ? 13.5 : 14.5,
+                                              width: buttonWidth,
+                                              borderRadius: secondaryHeight / 2,
+                                              gradientColors:
+                                                  _effectiveSettingsGradient,
+                                              shadowColor:
+                                                  _effectiveSettingsShadow,
+                                              textColor: Colors.white,
+                                              onPressed: (_isPlayButtonTapped ||
+                                                      _isNavigating)
+                                                  ? null
+                                                  : () async {
+                                                      if (_isPlayButtonTapped ||
+                                                          _isNavigating) return;
+                                                      setState(() =>
+                                                          _isNavigating = true);
+                                                      await Navigator.push(
+                                                        context,
+                                                        MaterialPageRoute(
+                                                          builder: (context) =>
+                                                              const SettingsPage(),
+                                                        ),
+                                                      );
+                                                      if (mounted) {
+                                                        setState(() =>
+                                                            _isNavigating =
+                                                                false);
+                                                      }
+                                                    },
+                                            ),
+
+                                            // 4. (Optional) SELECT LEVEL
+                                            if (widget.onSelectLevel !=
+                                                null) ...[
+                                              SizedBox(height: btnGap),
+                                              App3DButton(
+                                                text: 'SELECT LEVEL',
+                                                icon: Icons.grid_view_rounded,
+                                                height: secondaryHeight,
+                                                fontSize:
+                                                    isNarrow ? 13.5 : 14.5,
+                                                width: buttonWidth,
+                                                borderRadius:
+                                                    secondaryHeight / 2,
+                                                gradientColors: [
+                                                  widget.accentColor,
+                                                  widget.primaryColor,
+                                                ],
+                                                shadowColor: widget.primaryColor
+                                                    .withValues(alpha: 0.6),
+                                                textColor: Colors.white,
+                                                onPressed:
+                                                    (_isPlayButtonTapped ||
+                                                            _isNavigating)
+                                                        ? null
+                                                        : () {
+                                                            if (_isPlayButtonTapped ||
+                                                                _isNavigating) {
+                                                              return;
+                                                            }
+                                                            widget
+                                                                .onSelectLevel!();
+                                                          },
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+
+                                    SizedBox(height: isShort ? 10.0 : 18.0),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-
-                          const SizedBox(height: 24.0),
-                        ],
-                      ),
+                        );
+                      },
                     ),
                   ),
                 ],

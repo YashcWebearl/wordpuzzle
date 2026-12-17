@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:confetti/confetti.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:word_puzzle/view/ad_show.dart';
@@ -92,10 +94,12 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
   late final ConfettiController _confettiController;
   late final AnimationController _floatingWordsAnimController;
   final ScrollController _tabsScrollController = ScrollController();
+  final ScrollController _wideCarouselController = ScrollController();
 
   int _currentPage = 0;
   String _userName = 'Puzzle Master';
   String _userEmail = 'player@wordpuzzle.com';
+  String _appVersion = '1.29';
   bool _isSoundOn = true;
   bool _isPlayButtonTapped = false;
 
@@ -272,6 +276,19 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
 
   int _pendingVisualCoins = 0;
 
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final v = info.version.trim();
+      if (mounted && v.isNotEmpty && v != '1.0.0') {
+        setState(() {
+          _appVersion = v;
+        });
+      }
+      print('appversion:-$_appVersion');
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
@@ -287,6 +304,7 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
 
     _loadUser();
     _loadSoundSetting();
+    _loadAppVersion();
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (mounted) {
@@ -318,6 +336,7 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
   void dispose() {
     _pageController.dispose();
     _tabsScrollController.dispose();
+    _wideCarouselController.dispose();
     _confettiController.dispose();
     _floatingWordsAnimController.dispose();
     super.dispose();
@@ -655,34 +674,12 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
           onAdComplete: () async {
             if (!mounted) return;
             const rewardCoins = 100;
-            await _addCoins(rewardCoins, 'Watch & Earn');
+            await Provider.of<CoinProvider>(context, listen: false)
+                .creditCoinsLocally(rewardCoins);
+            AudioHelper().playMoneySound();
+            _confettiController.play();
             if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                backgroundColor: const Color(0xFF1E033A),
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: const BorderSide(
-                    color: Color(0xFFFFD700),
-                    width: 1.6,
-                  ),
-                ),
-                content: Row(
-                  children: [
-                    const Text('🪙', style: TextStyle(fontSize: 22)),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Watched Ad! +$rewardCoins Coins Added!',
-                      style: GoogleFonts.outfit(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
+            showAdRewardSnackBar(context, rewardCoins);
           },
         ),
       ),
@@ -694,142 +691,169 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
       context: context,
       barrierDismissible: true,
       builder: (BuildContext dialogContext) {
+        final double screenWidth = MediaQuery.sizeOf(dialogContext).width;
+        final bool isNarrow = screenWidth < 360;
+        final bool stackButtons = screenWidth < 320;
+
+        final cancelBtn = OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            side: const BorderSide(color: Colors.white30),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          ),
+          onPressed: () {
+            AudioHelper().playButtonSound();
+            Navigator.pop(dialogContext);
+          },
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              "CANCEL",
+              maxLines: 1,
+              style: GoogleFonts.outfit(
+                color: Colors.white70,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        );
+
+        final logoutBtn = ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFFF5252),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          ),
+          onPressed: () async {
+            AudioHelper().playButtonSound();
+            final prefs = await SharedPreferences.getInstance();
+
+            // Preserve sound & locale on logout
+            final soundOn = prefs.getBool('sound_on');
+            final locale = prefs.getString('locale');
+
+            await prefs.clear();
+
+            if (soundOn != null) {
+              await prefs.setBool('sound_on', soundOn);
+            }
+            if (locale != null) {
+              await prefs.setString('locale', locale);
+            }
+
+            try {
+              final GoogleSignIn googleSignIn = GoogleSignIn();
+              await googleSignIn.signOut();
+            } catch (e) {
+              debugPrint('Google sign out error: $e');
+            }
+
+            TopTaskSnackBar.reset();
+
+            if (context.mounted) {
+              Provider.of<CoinProvider>(context, listen: false).reset();
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const WelcomeScreen(),
+                ),
+                (route) => false,
+              );
+            }
+          },
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              "LOGOUT",
+              maxLines: 1,
+              style: GoogleFonts.outfit(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        );
+
         return Dialog(
           backgroundColor: Colors.transparent,
           elevation: 0,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(26),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-              child: Container(
-                padding: const EdgeInsets.all(26),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.2), width: 1.5),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFF5252).withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.logout_rounded,
-                        color: Color(0xFFFF5252),
-                        size: 32,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      "SIGN OUT?",
-                      style: GoogleFonts.outfit(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      "Are you sure you want to sign out from your account?",
-                      style: GoogleFonts.outfit(
-                        fontSize: 13.5,
-                        color: Colors.white70,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16 : 24,
+            vertical: 20,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                child: Container(
+                  padding: EdgeInsets.all(isNarrow ? 18 : 24),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.2), width: 1.5),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Colors.white30),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                            ),
-                            onPressed: () {
-                              AudioHelper().playButtonSound();
-                              Navigator.pop(dialogContext);
-                            },
-                            child: Text(
-                              "CANCEL",
-                              style: GoogleFonts.outfit(
-                                color: Colors.white70,
-                                fontWeight: FontWeight.w700,
-                              ),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color:
+                                const Color(0xFFFF5252).withValues(alpha: 0.15),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.logout_rounded,
+                            color: Color(0xFFFF5252),
+                            size: 32,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            "SIGN OUT?",
+                            maxLines: 1,
+                            style: GoogleFonts.outfit(
+                              fontSize: isNarrow ? 20 : 22,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFFF5252),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                            ),
-                            onPressed: () async {
-                              AudioHelper().playButtonSound();
-                              final prefs =
-                                  await SharedPreferences.getInstance();
-
-                              // Preserve sound & locale on logout
-                              final soundOn = prefs.getBool('sound_on');
-                              final locale = prefs.getString('locale');
-
-                              await prefs.clear();
-
-                              if (soundOn != null) {
-                                await prefs.setBool('sound_on', soundOn);
-                              }
-                              if (locale != null) {
-                                await prefs.setString('locale', locale);
-                              }
-
-                              try {
-                                final GoogleSignIn googleSignIn =
-                                    GoogleSignIn();
-                                await googleSignIn.signOut();
-                              } catch (e) {
-                                debugPrint('Google sign out error: $e');
-                              }
-
-                              TopTaskSnackBar.reset();
-
-                              if (context.mounted) {
-                                Provider.of<CoinProvider>(context,
-                                        listen: false)
-                                    .reset();
-                                Navigator.pushAndRemoveUntil(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => const WelcomeScreen(),
-                                  ),
-                                  (route) => false,
-                                );
-                              }
-                            },
-                            child: Text(
-                              "LOGOUT",
-                              style: GoogleFonts.outfit(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
+                        const SizedBox(height: 10),
+                        Text(
+                          "Are you sure you want to sign out from your account?",
+                          style: GoogleFonts.outfit(
+                            fontSize: isNarrow ? 12.5 : 13.5,
+                            color: Colors.white70,
                           ),
+                          textAlign: TextAlign.center,
                         ),
+                        const SizedBox(height: 22),
+                        if (stackButtons) ...[
+                          SizedBox(width: double.infinity, child: logoutBtn),
+                          const SizedBox(height: 10),
+                          SizedBox(width: double.infinity, child: cancelBtn),
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: cancelBtn),
+                              const SizedBox(width: 12),
+                              Expanded(child: logoutBtn),
+                            ],
+                          ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1087,6 +1111,14 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
   @override
   Widget build(BuildContext context) {
     final activeGame = _games[_currentPage];
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    const double cardWidth = 255.0;
+    const double sideClearance = 100.0;
+    final bool isMobileCarousel = screenWidth < 600;
+    final double availableForCards =
+        (screenWidth - sideClearance * 2).clamp(0.0, double.infinity);
+    final bool isFourInRow =
+        !isMobileCarousel && availableForCards >= (_games.length * cardWidth);
 
     return PopScope(
       canPop: false,
@@ -1116,22 +1148,125 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                   // Top App Bar: Game Logo on Left (opens Drawer) & Coins on Right
                   _buildTopBar(),
 
-                  const SizedBox(height: 8),
+                  if (isMobileCarousel) ...[
+                    const SizedBox(height: 8),
 
-                  // Quick Switch Tabs
-                  _buildGameQuickTabs(),
+                    // Quick Switch Tabs (mobile carousel only)
+                    _buildGameQuickTabs(),
+                  ],
 
                   const SizedBox(height: 12),
 
-                  // Main Games Carousel
+                  // Hero Games Area:
+                  // - Mobile (<600): 1-card PageView carousel
+                  // - Medium (600..1219): Horizontal scrollable 4-card row
+                  // - Wide (>=1220): 4-in-1 Row (all 4 games side-by-side)
                   Expanded(
-                    child: _buildGamesCarousel(),
+                    child: isMobileCarousel
+                        ? _buildGamesCarousel()
+                        : isFourInRow
+                            ? Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  sideClearance,
+                                  4,
+                                  sideClearance,
+                                  16,
+                                ),
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxHeight: 540),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children:
+                                          List.generate(_games.length, (i) {
+                                        return SizedBox(
+                                          width: cardWidth,
+                                          child: _buildGameCard(
+                                            _games[i],
+                                            true,
+                                            i,
+                                            isCompact: true,
+                                          ),
+                                        );
+                                      }),
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final double cardHeight =
+                                      (constraints.maxHeight - 16)
+                                          .clamp(320.0, 540.0);
+                                  return Center(
+                                    child: Listener(
+                                      onPointerSignal: (event) {
+                                        if (event is PointerScrollEvent &&
+                                            _wideCarouselController
+                                                .hasClients) {
+                                          final target =
+                                              (_wideCarouselController.offset +
+                                                      event.scrollDelta.dy)
+                                                  .clamp(
+                                            0.0,
+                                            _wideCarouselController
+                                                .position.maxScrollExtent,
+                                          );
+                                          _wideCarouselController
+                                              .jumpTo(target);
+                                        }
+                                      },
+                                      child: ScrollConfiguration(
+                                        behavior:
+                                            ScrollConfiguration.of(context)
+                                                .copyWith(
+                                          dragDevices: const {
+                                            PointerDeviceKind.touch,
+                                            PointerDeviceKind.mouse,
+                                            PointerDeviceKind.trackpad,
+                                          },
+                                        ),
+                                        child: SingleChildScrollView(
+                                          controller: _wideCarouselController,
+                                          scrollDirection: Axis.horizontal,
+                                          physics:
+                                              const BouncingScrollPhysics(),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: sideClearance,
+                                            vertical: 4,
+                                          ),
+                                          child: Row(
+                                            children: List.generate(
+                                                _games.length, (i) {
+                                              return SizedBox(
+                                                width: cardWidth,
+                                                height: cardHeight,
+                                                child: _buildGameCard(
+                                                  _games[i],
+                                                  true,
+                                                  i,
+                                                  isCompact: true,
+                                                ),
+                                              );
+                                            }),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
                   ),
 
-                  const SizedBox(height: 10),
+                  if (isMobileCarousel) ...[
+                    const SizedBox(height: 10),
 
-                  // Page Dots Indicator
-                  _buildPageIndicators(),
+                    // Page Dots Indicator (only on mobile 1-card carousel)
+                    _buildPageIndicators(),
+                  ],
 
                   const SizedBox(height: 14),
                 ],
@@ -1461,24 +1596,36 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       children: [
                         // Sound Effects Switch
-                        _buildDrawerTile(
-                          icon: _isSoundOn
-                              ? Icons.volume_up_rounded
-                              : Icons.volume_off_rounded,
-                          iconColor: _isSoundOn
-                              ? const Color(0xFF00E676)
-                              : Colors.white60,
-                          title: 'Sound Effects',
-                          subtitle: _isSoundOn ? 'Enabled' : 'Muted',
-                          trailing: Switch(
-                            value: _isSoundOn,
-                            activeColor: const Color(0xFF00E676),
-                            onChanged: (val) {
-                              _toggleSound();
-                            },
-                          ),
-                          onTap: () {
-                            _toggleSound();
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final bool isNarrowDrawer =
+                                constraints.maxWidth < 260;
+                            return _buildDrawerTile(
+                              icon: _isSoundOn
+                                  ? Icons.volume_up_rounded
+                                  : Icons.volume_off_rounded,
+                              iconColor: _isSoundOn
+                                  ? const Color(0xFF00E676)
+                                  : Colors.white60,
+                              title: isNarrowDrawer ? 'Sound' : 'Sound Effects',
+                              subtitle: _isSoundOn ? 'Enabled' : 'Muted',
+                              trailing: Transform.scale(
+                                scale: isNarrowDrawer ? 0.78 : 0.9,
+                                alignment: Alignment.centerRight,
+                                child: Switch(
+                                  value: _isSoundOn,
+                                  activeColor: const Color(0xFF00E676),
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  onChanged: (val) {
+                                    _toggleSound();
+                                  },
+                                ),
+                              ),
+                              onTap: () {
+                                _toggleSound();
+                              },
+                            );
                           },
                         ),
 
@@ -1509,12 +1656,16 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
 
                   // Footer Version Info
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      'Word Search Puzzle • v1.0.0',
-                      style: GoogleFonts.outfit(
-                        fontSize: 11,
-                        color: Colors.white38,
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Wordix • v$_appVersion',
+                        maxLines: 1,
+                        style: GoogleFonts.outfit(
+                          fontSize: 11,
+                          color: Colors.white38,
+                        ),
                       ),
                     ),
                   ),
@@ -1536,43 +1687,95 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
     Color? titleColor,
     required VoidCallback onTap,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: ListTile(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        leading: Container(
-          padding: const EdgeInsets.all(8),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool isNarrow = constraints.maxWidth < 260;
+        const TextHeightBehavior tightTextHeight = TextHeightBehavior(
+          applyHeightToFirstAscent: false,
+          applyHeightToLastDescent: false,
+        );
+        return Container(
+          margin: const EdgeInsets.only(bottom: 8),
           decoration: BoxDecoration(
-            color: iconColor.withValues(alpha: 0.15),
-            shape: BoxShape.circle,
+            color: Colors.white.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
           ),
-          child: Icon(icon, color: iconColor, size: 20),
-        ),
-        title: Text(
-          title,
-          style: GoogleFonts.outfit(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: titleColor ?? Colors.white,
-          ),
-        ),
-        subtitle: subtitle != null
-            ? Text(
-                subtitle,
-                style: GoogleFonts.outfit(
-                  fontSize: 11,
-                  color: Colors.white54,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: isNarrow ? 10 : 14,
+                  vertical: isNarrow ? 10 : 12,
                 ),
-              )
-            : null,
-        trailing: trailing,
-        onTap: onTap,
-      ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(isNarrow ? 7 : 8),
+                      decoration: BoxDecoration(
+                        color: iconColor.withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        icon,
+                        color: iconColor,
+                        size: isNarrow ? 18 : 20,
+                      ),
+                    ),
+                    SizedBox(width: isNarrow ? 10 : 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              textHeightBehavior: tightTextHeight,
+                              style: GoogleFonts.outfit(
+                                fontSize: isNarrow ? 13 : 14,
+                                fontWeight: FontWeight.w700,
+                                height: 1.15,
+                                color: titleColor ?? Colors.white,
+                              ),
+                            ),
+                          ),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textHeightBehavior: tightTextHeight,
+                              style: GoogleFonts.outfit(
+                                fontSize: isNarrow ? 10.5 : 11,
+                                height: 1.2,
+                                color: Colors.white54,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (trailing != null) ...[
+                      const SizedBox(width: 8),
+                      trailing,
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1596,35 +1799,50 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 4,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFD54F),
-                      borderRadius: BorderRadius.circular(2),
+              Flexible(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 4,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFD54F),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'SELECT ARENA',
-                    style: GoogleFonts.outfit(
-                      color: Colors.white,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.1,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'SELECT ARENA',
+                          maxLines: 1,
+                          style: GoogleFonts.outfit(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.1,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              Text(
-                'SWIPE OR TAP',
-                style: GoogleFonts.outfit(
-                  color: Colors.white38,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
+              const SizedBox(width: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'SWIPE OR TAP',
+                  maxLines: 1,
+                  style: GoogleFonts.outfit(
+                    color: Colors.white38,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                  ),
                 ),
               ),
             ],
@@ -1764,229 +1982,276 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
     );
   }
 
-  Widget _buildGameCard(_GameItemModel game, bool isSelected, int index) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                game.cardGradient[0].withValues(alpha: 0.88),
-                game.cardGradient[1].withValues(alpha: 0.82),
-                game.cardGradient[2].withValues(alpha: 0.88),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: isSelected
-                  ? game.primaryColor.withValues(alpha: 0.8)
-                  : Colors.white.withValues(alpha: 0.2),
-              width: isSelected ? 2.0 : 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: game.primaryColor
-                    .withValues(alpha: isSelected ? 0.35 : 0.15),
-                blurRadius: isSelected ? 24 : 12,
-                spreadRadius: isSelected ? 1 : 0,
+  Widget _buildGameCard(
+    _GameItemModel game,
+    bool isSelected,
+    int index, {
+    bool isCompact = false,
+  }) {
+    return Container(
+      margin: EdgeInsets.symmetric(
+        horizontal: isCompact ? 6 : 0,
+        vertical: isCompact ? 8 : 0,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(isCompact ? 26 : 28),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  game.cardGradient[0].withValues(alpha: 0.88),
+                  game.cardGradient[1].withValues(alpha: 0.82),
+                  game.cardGradient[2].withValues(alpha: 0.88),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
-            ],
-          ),
-          child: Stack(
-            children: [
-              // Ambient background watermark icon
-              Positioned(
-                right: -20,
-                top: -20,
-                child: Icon(
-                  game.fallbackIcon,
-                  size: 160,
-                  color: Colors.white.withValues(alpha: 0.04),
+              borderRadius: BorderRadius.circular(isCompact ? 26 : 28),
+              border: Border.all(
+                color: isSelected
+                    ? game.primaryColor.withValues(alpha: 0.8)
+                    : Colors.white.withValues(alpha: 0.2),
+                width: isSelected ? 2.0 : 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: game.primaryColor
+                      .withValues(alpha: isSelected ? 0.35 : 0.15),
+                  blurRadius: isSelected ? 24 : 12,
+                  spreadRadius: isSelected ? 1 : 0,
                 ),
-              ),
+              ],
+            ),
+            child: Stack(
+              children: [
+                // Ambient background watermark icon
+                Positioned(
+                  right: -20,
+                  top: -20,
+                  child: Icon(
+                    game.fallbackIcon,
+                    size: isCompact ? 130 : 160,
+                    color: Colors.white.withValues(alpha: 0.04),
+                  ),
+                ),
 
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Header Row: Category & Status Badge
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            borderRadius: BorderRadius.circular(10),
-                            border:
-                                Border.all(color: Colors.white24, width: 0.8),
-                          ),
-                          child: Text(
-                            game.category,
-                            style: GoogleFonts.outfit(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white70,
-                              letterSpacing: 1.1,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                Padding(
+                  padding: EdgeInsets.all(isCompact ? 14 : 20),
+                  child: LayoutBuilder(
+                    builder: (context, cardConstraints) {
+                      final bool isShortCard =
+                          isCompact || cardConstraints.maxHeight < 420;
+                      final double heroSize = isShortCard ? 102 : 140;
 
-                    const Spacer(),
-
-                    // Hero Art / Icon Display (Proper, prominent size & 3D Crossword / Balloon Rescue Logo)
-                    Center(
-                      child: Container(
-                        width: 140,
-                        height: 140,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              game.primaryColor.withValues(alpha: 0.35),
-                              Colors.transparent,
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Header Row: Category & Status Badge
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        Colors.black.withValues(alpha: 0.25),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                        color: Colors.white24, width: 0.8),
+                                  ),
+                                  child: Text(
+                                    game.category,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.outfit(
+                                      fontSize: isCompact ? 9 : 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white70,
+                                      letterSpacing: 1.0,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
-                        ),
-                        child: Center(
-                          child: _buildGameHeroArt(game),
-                        ),
-                      ),
-                    ),
 
-                    const Spacer(),
+                          const Spacer(),
 
-                    // Title & Subtitle
-                    Text(
-                      game.title,
-                      style: GoogleFonts.outfit(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        letterSpacing: 1.2,
-                        shadows: [
-                          Shadow(
-                            color: Colors.black.withValues(alpha: 0.5),
-                            offset: const Offset(0, 2),
-                            blurRadius: 4,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      game.subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        color: Colors.white.withValues(alpha: 0.8),
-                        height: 1.25,
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // Feature Chips
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: game.tags.map((tag) {
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.15)),
-                          ),
-                          child: Text(
-                            tag,
-                            style: GoogleFonts.outfit(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
+                          // Hero Art / Icon Display
+                          Center(
+                            child: Container(
+                              width: heroSize,
+                              height: heroSize,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: RadialGradient(
+                                  colors: [
+                                    game.primaryColor.withValues(alpha: 0.35),
+                                    Colors.transparent,
+                                  ],
+                                ),
+                              ),
+                              child: Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: _buildGameHeroArt(
+                                    game,
+                                    isCompact: isShortCard,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        );
-                      }).toList(),
-                    ),
 
-                    const SizedBox(height: 16),
+                          const Spacer(),
 
-                    // Primary 3D Tactile Interactive Button (Themed to game's color scheme)
-                    App3DButton(
-                      text: game.isPlayable ? 'PLAY NOW' : 'COMING SOON',
-                      icon: game.isPlayable
-                          ? Icons.play_arrow_rounded
-                          : Icons.rocket_launch_rounded,
-                      isLoading: _isPlayButtonTapped && isSelected,
-                      gradientColors: game.isPlayable
-                          ? game.buttonGradient
-                          : const [Color(0xFFFFB300), Color(0xFFFF5252)],
-                      shadowColor: game.isPlayable
-                          ? game.buttonShadowColor
-                          : const Color(0xFFBF360C),
-                      glowColor: game.isPlayable
-                          ? game.buttonGlowColor
-                          : const Color(0xFFFF9100),
-                      textColor:
-                          game.isPlayable ? game.buttonTextColor : Colors.white,
-                      iconColor:
-                          game.isPlayable ? game.buttonTextColor : Colors.white,
-                      height: 52,
-                      depth: 4.5,
-                      borderRadius: 26.0,
-                      width: double.infinity,
-                      onPressed: () => _onGameSelected(index),
-                    ),
-                  ],
+                          // Title & Subtitle
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              game.title,
+                              maxLines: 1,
+                              style: GoogleFonts.outfit(
+                                fontSize: isShortCard ? 21 : 26,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                                letterSpacing: 1.1,
+                                shadows: [
+                                  Shadow(
+                                    color: Colors.black.withValues(alpha: 0.5),
+                                    offset: const Offset(0, 2),
+                                    blurRadius: 4,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            game.subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              fontSize: isShortCard ? 11 : 12,
+                              color: Colors.white.withValues(alpha: 0.8),
+                              height: 1.25,
+                            ),
+                          ),
+
+                          SizedBox(height: isShortCard ? 8 : 12),
+
+                          // Feature Chips
+                          Wrap(
+                            spacing: 5,
+                            runSpacing: 5,
+                            children: game.tags.map((tag) {
+                              return Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: isShortCard ? 6 : 8,
+                                  vertical: isShortCard ? 2.5 : 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.15)),
+                                ),
+                                child: Text(
+                                  tag,
+                                  style: GoogleFonts.outfit(
+                                    fontSize: isShortCard ? 9 : 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+
+                          SizedBox(height: isShortCard ? 12 : 16),
+
+                          // Primary 3D Tactile Interactive Button
+                          App3DButton(
+                            text: game.isPlayable ? 'PLAY NOW' : 'COMING SOON',
+                            icon: game.isPlayable
+                                ? Icons.play_arrow_rounded
+                                : Icons.rocket_launch_rounded,
+                            isLoading:
+                                _isPlayButtonTapped && _currentPage == index,
+                            gradientColors: game.isPlayable
+                                ? game.buttonGradient
+                                : const [Color(0xFFFFB300), Color(0xFFFF5252)],
+                            shadowColor: game.isPlayable
+                                ? game.buttonShadowColor
+                                : const Color(0xFFBF360C),
+                            glowColor: game.isPlayable
+                                ? game.buttonGlowColor
+                                : const Color(0xFFFF9100),
+                            textColor: game.isPlayable
+                                ? game.buttonTextColor
+                                : Colors.white,
+                            iconColor: game.isPlayable
+                                ? game.buttonTextColor
+                                : Colors.white,
+                            height: isShortCard ? 44 : 52,
+                            depth: isShortCard ? 4.0 : 4.5,
+                            borderRadius: isShortCard ? 22.0 : 26.0,
+                            width: double.infinity,
+                            onPressed: () {
+                              if (_currentPage != index) {
+                                setState(() => _currentPage = index);
+                              }
+                              _onGameSelected(index);
+                            },
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildGameHeroArt(_GameItemModel game) {
+  Widget _buildGameHeroArt(_GameItemModel game, {bool isCompact = false}) {
     if (game.id == 'crossword') {
-      return const CrosswordLogo(
-        size: 135,
+      return CrosswordLogo(
+        size: isCompact ? 100 : 135,
         animate: true,
       );
     }
     if (game.id == 'scramble') {
-      return const ScrambleLogo(
-        size: 130,
+      return ScrambleLogo(
+        size: isCompact ? 96 : 130,
         animate: true,
       );
     }
     if (game.id == 'balloon') {
-      return const BalloonRescueLogo(
-        size: 130,
+      return BalloonRescueLogo(
+        size: isCompact ? 96 : 130,
         animate: true,
       );
     }
     if (game.imagePath != null) {
+      final double imgSize = isCompact ? 94 : 125;
       return Image.asset(
         game.imagePath!,
-        width: 125,
-        height: 125,
+        width: imgSize,
+        height: imgSize,
         fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => Icon(
           game.fallbackIcon,
-          size: 80,
+          size: isCompact ? 64 : 80,
           color: game.primaryColor,
         ),
       );

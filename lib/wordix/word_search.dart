@@ -76,6 +76,7 @@ class WordSearchPageState extends State<WordSearchPage>
   late int moveCount;
   bool _lastSecondSoundPlayed = false;
   int? maxMoves;
+  int _pendingVisualCoins = 0;
   late AnimationController _animationController;
   late AnimationController _blinkController;
   late Animation<double> _blinkAnimation;
@@ -774,40 +775,7 @@ class WordSearchPageState extends State<WordSearchPage>
       _hintTimer?.cancel();
       _timer?.cancel();
       AudioHelper().stopLastSecond();
-
-      final count = await Prefs.incrementPlayCount();
-      if (!mounted) return;
-
-      if (count % 4 == 0 && count != 0) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            _timer?.cancel();
-            _hintTimer?.cancel();
-            AudioHelper().stopLastSecond();
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => AdPlaybackPage(
-                  isRewardAd: false,
-                  onAdComplete: () {},
-                ),
-              ),
-            ).then((_) {
-              if (mounted && !_isDialogShowing) {
-                setState(() {
-                  timeLeft = 90;
-                  moveCount = 0;
-                  maxMoves = _currentWords.length + 3;
-                  _lastSecondSoundPlayed = false;
-                });
-                _startTimer();
-              }
-            });
-          }
-        });
-      } else {
-        _startTimer();
-      }
+      _startTimer();
     } catch (e) {
       print('Error starting level: $e');
     }
@@ -924,97 +892,127 @@ class WordSearchPageState extends State<WordSearchPage>
     showDialog(
       context: context,
       barrierDismissible: true,
-      builder: (context) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              padding: const EdgeInsets.all(30),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.2), width: 1.5),
+      builder: (dialogContext) {
+        final double screenWidth = MediaQuery.sizeOf(dialogContext).width;
+        final bool isNarrow = screenWidth < 360;
+        final bool stackButtons = screenWidth < 340;
+
+        final coinsBtn = App3DButton.amber(
+          text: '10 COINS',
+          height: 46,
+          fontSize: 13,
+          width: double.infinity,
+          onPressed: () {
+            Navigator.pop(dialogContext);
+            onConfirm();
+          },
+        );
+
+        final watchAdBtn = App3DButton.cyan(
+          text: 'WATCH AD',
+          height: 46,
+          fontSize: 13,
+          width: double.infinity,
+          onPressed: () {
+            _isWatchingAd = true;
+            Navigator.pop(dialogContext);
+            _timer?.cancel();
+            _hintTimer?.cancel();
+            AudioHelper().stopLastSecond();
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => AdPlaybackPage(
+                  isRewardAd: true,
+                  onAdComplete: () {
+                    if (actionType == 'extra_move') {
+                      _addExtraMove(useCoins: false);
+                    } else {
+                      _showHint(useCoins: false);
+                    }
+                  },
+                ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    actionType == 'extra_move' ? 'EXTRA MOVE' : 'GET HINT',
-                    style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white),
+            ).then((_) {
+              _isWatchingAd = false;
+              if (mounted && !_isDialogShowing) {
+                _startTimer();
+              }
+            });
+          },
+        );
+
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16 : 24,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: Container(
+                  padding: EdgeInsets.all(isNarrow ? 20 : 28),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.2), width: 1.5),
                   ),
-                  const SizedBox(height: 15),
-                  Text(
-                    actionType == 'extra_move'
-                        ? 'Use 10 coins or watch an ad to get 2 extra moves.'
-                        : 'Use 10 coins or watch an ad to reveal a word.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.white.withValues(alpha: 0.9)),
-                  ),
-                  const SizedBox(height: 30),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: App3DButton.amber(
-                          text: '10 COINS',
-                          height: 46,
-                          fontSize: 13,
-                          onPressed: () {
-                            Navigator.pop(context);
-                            onConfirm();
-                          },
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            actionType == 'extra_move'
+                                ? 'EXTRA MOVE'
+                                : 'GET HINT',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: isNarrow ? 21 : 24,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: App3DButton.cyan(
-                          text: 'WATCH AD',
-                          height: 46,
-                          fontSize: 13,
-                          onPressed: () {
-                            _isWatchingAd = true;
-                            Navigator.pop(context);
-                            _timer?.cancel();
-                            _hintTimer?.cancel();
-                            AudioHelper().stopLastSecond();
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => AdPlaybackPage(
-                                  isRewardAd: true,
-                                  onAdComplete: () {
-                                    if (actionType == 'extra_move') {
-                                      _addExtraMove(useCoins: false);
-                                    } else {
-                                      _showHint(useCoins: false);
-                                    }
-                                  },
-                                ),
-                              ),
-                            ).then((_) {
-                              _isWatchingAd = false;
-                              if (mounted && !_isDialogShowing) {
-                                _startTimer();
-                              }
-                            });
-                          },
+                        SizedBox(height: isNarrow ? 12 : 15),
+                        Text(
+                          actionType == 'extra_move'
+                              ? 'Use 10 coins or watch an ad to get 2 extra moves.'
+                              : 'Use 10 coins or watch an ad to reveal a word.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: isNarrow ? 14 : 16,
+                            color: Colors.white.withValues(alpha: 0.9),
+                          ),
                         ),
-                      ),
-                    ],
+                        SizedBox(height: isNarrow ? 20 : 28),
+                        if (stackButtons) ...[
+                          coinsBtn,
+                          const SizedBox(height: 10),
+                          watchAdBtn,
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: coinsBtn),
+                              const SizedBox(width: 12),
+                              Expanded(child: watchAdBtn),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     ).then((_) {
       if (mounted && !_isDialogShowing && !_isWatchingAd) {
         _startTimer();
@@ -1364,6 +1362,7 @@ class WordSearchPageState extends State<WordSearchPage>
   }
 
   void _showSuccessDialog() {
+    setState(() => _pendingVisualCoins = 3);
     Provider.of<CoinProvider>(context, listen: false)
         .addCoins(3, isWinner: false, instant: true);
     Provider.of<GameLevelProvider>(context, listen: false)
@@ -1486,177 +1485,198 @@ class WordSearchPageState extends State<WordSearchPage>
       builder: (dialogContext) => PopScope(
         canPop: false,
         child: StatefulBuilder(
-          builder: (context, setDialogState) => Dialog(
-            backgroundColor: Colors.transparent,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(30),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                child: Container(
-                  padding: const EdgeInsets.all(26),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.25),
-                        blurRadius: 16,
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        reason == 'time' ? "TIME'S UP!" : "OUT OF MOVES!",
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Image.asset(
-                        reason == 'time'
-                            ? 'assets/time_out.png'
-                            : 'assets/out_of_moves.png',
-                        width: 170,
-                        height: 170,
-                        fit: BoxFit.contain,
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        "Would you like to try again?",
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 26),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: App3DButton.amber(
-                              text: 'GIVE UP',
-                              height: 46,
-                              fontSize: 14,
-                              onPressed: isRetrying
-                                  ? null
-                                  : () {
-                                      Navigator.pop(dialogContext);
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => AdPlaybackPage(
-                                            isRewardAd: false,
-                                            onAdComplete: () {
-                                              if (!mounted) return;
-                                              Navigator.pushReplacement(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (context) =>
-                                                      SuccessScreen(
-                                                    level: level,
-                                                    coin: 0,
-                                                    isWin: false,
-                                                    gridSize: gridSize,
-                                                    alreadyCredited: true,
-                                                    onNextLevel: () => Navigator
-                                                        .pushReplacement(
-                                                      context,
-                                                      MaterialPageRoute(
-                                                        builder: (context) =>
-                                                            WordSearchPage(
-                                                          initialLevel: level,
-                                                          gridSize: gridSize,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    onBackToLevels: () =>
-                                                        Navigator.pop(context),
-                                                  ),
-                                                ),
-                                              );
-                                            },
-                                          ),
+          builder: (context, setDialogState) {
+            final double screenWidth = MediaQuery.sizeOf(context).width;
+            final double screenHeight = MediaQuery.sizeOf(context).height;
+            final bool isNarrow = screenWidth < 360;
+            final bool isShort = screenHeight < 560;
+            final bool stackButtons = screenWidth < 340;
+            final double artSize = isShort ? 110.0 : (isNarrow ? 135.0 : 170.0);
+
+            final giveUpBtn = App3DButton.amber(
+              text: 'GIVE UP',
+              height: 46,
+              fontSize: 14,
+              width: double.infinity,
+              onPressed: isRetrying
+                  ? null
+                  : () {
+                      Navigator.pop(dialogContext);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => AdPlaybackPage(
+                            isRewardAd: false,
+                            onAdComplete: () {
+                              if (!mounted) return;
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => SuccessScreen(
+                                    level: level,
+                                    coin: 0,
+                                    isWin: false,
+                                    gridSize: gridSize,
+                                    alreadyCredited: true,
+                                    onNextLevel: () =>
+                                        Navigator.pushReplacement(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => WordSearchPage(
+                                          initialLevel: level,
+                                          gridSize: gridSize,
                                         ),
-                                      );
-                                    },
-                            ),
+                                      ),
+                                    ),
+                                    onBackToLevels: () =>
+                                        Navigator.pop(context),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: App3DButton.green(
-                              text: 'RETRY',
-                              height: 46,
-                              fontSize: 14,
-                              isLoading: isRetrying,
-                              onPressed: isRetrying
-                                  ? null
-                                  : () async {
-                                      final coinProvider =
-                                          Provider.of<CoinProvider>(
-                                        context,
-                                        listen: false,
-                                      );
-                                      setDialogState(() => isRetrying = true);
+                        ),
+                      );
+                    },
+            );
 
-                                      try {
-                                        final connectivity =
-                                            await Connectivity()
-                                                .checkConnectivity();
-                                        if (connectivity.contains(
-                                            ConnectivityResult.none)) {
-                                          Fluttertoast.showToast(
-                                              msg: "You're offline");
-                                          setDialogState(
-                                              () => isRetrying = false);
-                                          return;
-                                        }
+            final retryBtn = App3DButton.green(
+              text: 'RETRY',
+              height: 46,
+              fontSize: 14,
+              width: double.infinity,
+              isLoading: isRetrying,
+              onPressed: isRetrying
+                  ? null
+                  : () async {
+                      final coinProvider = Provider.of<CoinProvider>(
+                        context,
+                        listen: false,
+                      );
+                      setDialogState(() => isRetrying = true);
 
-                                        if (coinProvider.coins < 4) {
-                                          setDialogState(
-                                              () => isRetrying = false);
-                                          _showInsufficientCoinsDialog();
-                                          return;
-                                        }
+                      try {
+                        final connectivity =
+                            await Connectivity().checkConnectivity();
+                        if (connectivity.contains(ConnectivityResult.none)) {
+                          Fluttertoast.showToast(msg: "You're offline");
+                          setDialogState(() => isRetrying = false);
+                          return;
+                        }
 
-                                        await Future.delayed(
-                                            const Duration(milliseconds: 350));
-                                        await coinProvider.undoCoins(4);
-                                        AudioHelper().playMoneySound();
-                                        Fluttertoast.showToast(
-                                          msg: "4 coins deducted to retry",
-                                        );
+                        if (coinProvider.coins < 4) {
+                          setDialogState(() => isRetrying = false);
+                          _showInsufficientCoinsDialog();
+                          return;
+                        }
 
-                                        if (!dialogContext.mounted) return;
-                                        _isDialogShowing = false;
-                                        Navigator.pop(dialogContext);
-                                        _restartLevel();
-                                      } catch (e) {
-                                        if (dialogContext.mounted) {
-                                          setDialogState(
-                                              () => isRetrying = false);
-                                        }
-                                      }
-                                    },
-                            ),
+                        await Future.delayed(const Duration(milliseconds: 350));
+                        await coinProvider.undoCoins(4);
+                        AudioHelper().playMoneySound();
+                        Fluttertoast.showToast(
+                          msg: "4 coins deducted to retry",
+                        );
+
+                        if (!dialogContext.mounted) return;
+                        _isDialogShowing = false;
+                        Navigator.pop(dialogContext);
+                        _restartLevel();
+                      } catch (e) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() => isRetrying = false);
+                        }
+                      }
+                    },
+            );
+
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: EdgeInsets.symmetric(
+                horizontal: isNarrow ? 16 : 24,
+                vertical: 20,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 400),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(30),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      padding: EdgeInsets.all(isNarrow ? 18 : 26),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(30),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          width: 1.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.25),
+                            blurRadius: 16,
                           ),
                         ],
                       ),
-                    ],
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                reason == 'time'
+                                    ? "TIME'S UP!"
+                                    : "OUT OF MOVES!",
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: isNarrow ? 20 : 24,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: isShort ? 10 : 16),
+                            Image.asset(
+                              reason == 'time'
+                                  ? 'assets/time_out.png'
+                                  : 'assets/out_of_moves.png',
+                              width: artSize,
+                              height: artSize,
+                              fit: BoxFit.contain,
+                            ),
+                            SizedBox(height: isShort ? 8 : 12),
+                            Text(
+                              "Would you like to try again?",
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: isNarrow ? 13.5 : 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            SizedBox(height: isShort ? 16 : 24),
+                            if (stackButtons) ...[
+                              retryBtn,
+                              const SizedBox(height: 10),
+                              giveUpBtn,
+                            ] else
+                              Row(
+                                children: [
+                                  Expanded(child: giveUpBtn),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: retryBtn),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     ).then((_) => _isDialogShowing = false);
@@ -1668,39 +1688,58 @@ class WordSearchPageState extends State<WordSearchPage>
     AudioHelper().stopLastSecond();
     showDialog(
       context: context,
-      builder: (context) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              padding: const EdgeInsets.all(30),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(30),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('NOT ENOUGH COINS',
-                      style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white)),
-                  const SizedBox(height: 20),
-                  App3DButton.cyan(
-                    text: 'OK',
-                    height: 44,
-                    width: 120,
-                    onPressed: () => Navigator.pop(context),
+      builder: (dialogContext) {
+        final bool isNarrow = MediaQuery.sizeOf(dialogContext).width < 360;
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16 : 24,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: Container(
+                  padding: EdgeInsets.all(isNarrow ? 22 : 30),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(30),
                   ),
-                ],
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'NOT ENOUGH COINS',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        App3DButton.cyan(
+                          text: 'OK',
+                          height: 44,
+                          width: 120,
+                          onPressed: () => Navigator.pop(dialogContext),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     ).then((_) {
       if (mounted && !_isDialogShowing && !_isWatchingAd) {
         _startTimer();
@@ -1714,61 +1753,92 @@ class WordSearchPageState extends State<WordSearchPage>
     AudioHelper().stopLastSecond();
     showDialog(
       context: context,
-      builder: (context) => Dialog(
-        backgroundColor: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              padding: const EdgeInsets.all(30),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(30),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('PAUSED / EXIT?',
-                      style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white)),
-                  const SizedBox(height: 15),
-                  const Text('Your progress in this level will be lost.',
-                      style: TextStyle(color: Colors.white70),
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 30),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: App3DButton.cyan(
-                          text: 'PLAY ON',
-                          height: 46,
-                          fontSize: 14,
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: App3DButton.amber(
-                          text: 'EXIT',
-                          height: 46,
-                          fontSize: 14,
-                          onPressed: () {
-                            Navigator.pop(context);
-                            Navigator.pop(context);
-                          },
-                        ),
-                      ),
-                    ],
+      builder: (dialogContext) {
+        final double screenWidth = MediaQuery.sizeOf(dialogContext).width;
+        final bool isNarrow = screenWidth < 360;
+        final bool stackButtons = screenWidth < 340;
+
+        final playOnBtn = App3DButton.cyan(
+          text: 'RESUME',
+          height: 46,
+          fontSize: 14,
+          width: double.infinity,
+          onPressed: () => Navigator.pop(dialogContext),
+        );
+
+        final exitBtn = App3DButton.amber(
+          text: 'EXIT',
+          height: 46,
+          fontSize: 14,
+          width: double.infinity,
+          onPressed: () {
+            Navigator.pop(dialogContext);
+            Navigator.pop(context);
+          },
+        );
+
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isNarrow ? 16 : 24,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: Container(
+                  padding: EdgeInsets.all(isNarrow ? 20 : 28),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(30),
                   ),
-                ],
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'PAUSED / EXIT?',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: isNarrow ? 20 : 24,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: isNarrow ? 12 : 15),
+                        const Text(
+                          'Your progress in this level will be lost.',
+                          style: TextStyle(color: Colors.white70),
+                          textAlign: TextAlign.center,
+                        ),
+                        SizedBox(height: isNarrow ? 22 : 28),
+                        if (stackButtons) ...[
+                          playOnBtn,
+                          const SizedBox(height: 10),
+                          exitBtn,
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(child: playOnBtn),
+                              const SizedBox(width: 12),
+                              Expanded(child: exitBtn),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     ).then((_) {
       if (mounted && !_isDialogShowing && !_isWatchingAd) {
         _startTimer();
@@ -1796,19 +1866,12 @@ class WordSearchPageState extends State<WordSearchPage>
       );
     }
 
-    final double screenWidth = MediaQuery.of(context).size.width;
-    final double screenHeight = MediaQuery.of(context).size.height;
+    final double screenWidth = MediaQuery.sizeOf(context).width;
+    final double screenHeight = MediaQuery.sizeOf(context).height;
+    final bool isUltraNarrow = screenWidth < 310;
     final bool isNarrow = screenWidth < 360;
-
-    // Constrain grid size to fit width, height, and maximum limits
-    double gridDisplaySize = screenWidth - (isNarrow ? 24 : 36);
-    if (gridDisplaySize > screenHeight * 0.44) {
-      gridDisplaySize = screenHeight * 0.44;
-    }
-    if (gridDisplaySize > 440.0) {
-      gridDisplaySize = 440.0;
-    }
-    final cellSize = gridDisplaySize / gridSize;
+    final bool isNarrowTop = screenWidth < 380;
+    final bool isShort = screenHeight < 600;
 
     return PopScope(
       canPop: false,
@@ -1847,18 +1910,22 @@ class WordSearchPageState extends State<WordSearchPage>
                     constraints: const BoxConstraints(maxWidth: 550),
                     child: Column(
                       children: [
-                        // Top HUD Bar (Restored layout with 3D Level/Back Button)
+                        // Top HUD Bar
                         Padding(
                           padding: EdgeInsets.symmetric(
-                            horizontal: isNarrow ? 10 : 16,
-                            vertical: isNarrow ? 8 : 12,
+                            horizontal: isUltraNarrow
+                                ? 8
+                                : (isNarrowTop ? 10 : 16),
+                            vertical: isNarrowTop ? 8 : 12,
                           ),
                           child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              // Left: 3D Back + Level Button
+                              // Left: 3D Back (+ Level on wider screens)
                               App3DButton(
-                                height: isNarrow ? 38 : 44,
+                                height: isUltraNarrow
+                                    ? 34
+                                    : (isNarrowTop ? 38 : 44),
                                 borderRadius: 22.0,
                                 depth: 3.5,
                                 gradientColors: const [
@@ -1868,26 +1935,28 @@ class WordSearchPageState extends State<WordSearchPage>
                                 shadowColor: const Color(0xFF002238),
                                 glowColor: const Color(0xFF00E5FF),
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10),
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: isNarrowTop ? 9 : 12),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(Icons.arrow_back_rounded,
-                                          color: Colors.white,
-                                          size: isNarrow ? 18.0 : 20.0),
-                                      SizedBox(width: isNarrow ? 5.0 : 8.0),
-                                      Text(
-                                        isNarrow
-                                            ? 'Lvl $level'
-                                            : 'Level $level',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: isNarrow ? 12.5 : 14.5,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 0.5,
-                                        ),
+                                      Icon(
+                                        Icons.arrow_back_rounded,
+                                        color: Colors.white,
+                                        size: isNarrowTop ? 18.0 : 20.0,
                                       ),
+                                      if (!isNarrowTop) ...[
+                                        const SizedBox(width: 8.0),
+                                        Text(
+                                          'Level $level',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.5,
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -1895,281 +1964,472 @@ class WordSearchPageState extends State<WordSearchPage>
                                     _showExitConfirmationDialog(context),
                               ),
 
+                              SizedBox(width: isUltraNarrow ? 6 : 8),
+
                               // Center: Coin Balance
-                              const CoinBalanceWidget(),
+                              Expanded(
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Transform.scale(
+                                      scale: isUltraNarrow
+                                          ? 0.85
+                                          : (isNarrowTop ? 0.92 : 1.0),
+                                      child: CoinBalanceWidget(
+                                        pendingVisualCoins: _pendingVisualCoins,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                              SizedBox(width: isUltraNarrow ? 6 : 8),
 
                               // Right: Hint and Extra Moves Buttons
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  CustomHintButton(
-                                    icon: Icons.lightbulb_outline,
-                                    value: 10,
-                                    showCoin: true,
-                                    onPressed: () => _showConfirmationDialog(
-                                        'hint', () => _showHint()),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                widthFactor: isUltraNarrow
+                                    ? 0.78
+                                    : (isNarrowTop ? 0.88 : 1.0),
+                                child: Transform.scale(
+                                  scale: isUltraNarrow
+                                      ? 0.78
+                                      : (isNarrowTop ? 0.88 : 1.0),
+                                  alignment: Alignment.centerRight,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CustomHintButton(
+                                        icon: Icons.lightbulb_outline,
+                                        value: 10,
+                                        showCoin: true,
+                                        onPressed: () =>
+                                            _showConfirmationDialog(
+                                                'hint', () => _showHint()),
+                                      ),
+                                      SizedBox(width: isNarrowTop ? 6.0 : 10.0),
+                                      CustomHintButton(
+                                        icon: Icons.auto_fix_high,
+                                        value: 10,
+                                        showCoin: true,
+                                        onPressed: () =>
+                                            _showConfirmationDialog(
+                                                'extra_move',
+                                                () => _addExtraMove()),
+                                      ),
+                                    ],
                                   ),
-                                  SizedBox(width: isNarrow ? 6.0 : 10.0),
-                                  CustomHintButton(
-                                    icon: Icons.auto_fix_high,
-                                    value: 10,
-                                    showCoin: true,
-                                    onPressed: () => _showConfirmationDialog(
-                                        'extra_move', () => _addExtraMove()),
-                                  ),
-                                ],
+                                ),
                               ),
                             ],
                           ),
                         ),
 
-                        SizedBox(height: isNarrow ? 6 : 14),
+                        // Scrollable + Single-Screen Fit Body
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, bodyConstraints) {
+                              final double maxW = bodyConstraints.maxWidth;
+                              final double gridHorizPad = isUltraNarrow
+                                  ? 10.0
+                                  : (isNarrow ? 12.0 : 16.0);
+                              final double gridInnerPad = isUltraNarrow
+                                  ? 6.0
+                                  : (isNarrow ? 8.0 : 10.0);
+                              final double gridRadius = isUltraNarrow
+                                  ? 16.0
+                                  : (isNarrow ? 20.0 : 24.0);
+                              double gridDisplaySize = maxW -
+                                  (gridHorizPad * 2) -
+                                  (gridInnerPad * 2) -
+                                  4.0;
+                              if (gridDisplaySize > screenHeight * 0.44) {
+                                gridDisplaySize = screenHeight * 0.44;
+                              }
+                              gridDisplaySize =
+                                  gridDisplaySize.clamp(150.0, 440.0);
+                              final double cellSize =
+                                  gridDisplaySize / gridSize;
+                              final double gaugeSize = isUltraNarrow
+                                  ? 60.0
+                                  : (isNarrow ? 66.0 : 72.0);
 
-                        // Target Words List Container ("FIND THE WORDS")
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: isNarrow ? 12 : 18),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isNarrow ? 10 : 14,
-                              vertical: isNarrow ? 10 : 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.45),
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.18),
-                                width: 1.2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.35),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF00E5FF)
-                                            .withOpacity(0.2),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(Icons.search_rounded,
-                                          color: Color(0xFF00E5FF), size: 15),
-                                    ),
-                                    const SizedBox(width: 7),
-                                    const Text(
-                                      "FIND THE WORDS",
-                                      style: TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.2,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 7, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: _struckWords.length ==
-                                                    _currentWords.length &&
-                                                _currentWords.isNotEmpty
-                                            ? const Color(0xFF00E676)
-                                                .withOpacity(0.25)
-                                            : Colors.white.withOpacity(0.1),
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: _struckWords.length ==
-                                                      _currentWords.length &&
-                                                  _currentWords.isNotEmpty
-                                              ? const Color(0xFF00E676)
-                                              : Colors.white24,
-                                          width: 1,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        "${_struckWords.length}/${_currentWords.length}",
-                                        style: TextStyle(
-                                          color: _struckWords.length ==
-                                                      _currentWords.length &&
-                                                  _currentWords.isNotEmpty
-                                              ? const Color(0xFF00E676)
-                                              : Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 7,
-                                  alignment: WrapAlignment.center,
-                                  children: _currentWords.map((word) {
-                                    final key = _wordChipKeys.putIfAbsent(
-                                        word, () => GlobalKey());
-                                    final isFound =
-                                        _foundWordPaths.containsKey(word);
-                                    final isStruck =
-                                        _struckWords.contains(word);
-                                    final strikeProgress =
-                                        _strikethroughProgress[word] ??
-                                            (isStruck ? 1.0 : 0.0);
-                                    final wordIndex =
-                                        _currentWords.indexOf(word);
-                                    final wordColor = _highlightColors[
-                                        wordIndex % _highlightColors.length];
-
-                                    return _WordChip(
-                                      key: key,
-                                      word: word,
-                                      isFound: isFound,
-                                      isStruck: isStruck,
-                                      strikeProgress: strikeProgress,
-                                      color: wordColor,
-                                    );
-                                  }).toList(),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                        SizedBox(height: isNarrow ? 10 : 20),
-
-                        // Clean Word Search Grid (No individual tile boxes, clean letters like Image 3)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                          child: Center(
-                            child: GestureDetector(
-                              onPanStart: (d) => _handleDragStart(d, cellSize),
-                              onPanUpdate: (d) =>
-                                  _handleDragUpdate(d, cellSize),
-                              onPanEnd: (_) => _handleDragEnd(),
-                              child: Container(
-                                key: _gridKey,
-                                width: cellSize * gridSize,
-                                height: cellSize * gridSize,
-                                decoration: BoxDecoration(
-                                  color:
-                                      const Color(0xFF071424).withOpacity(0.70),
-                                  borderRadius: BorderRadius.circular(24),
-                                  border: Border.all(
-                                    color: const Color(0xFF00E5FF)
-                                        .withOpacity(0.35),
-                                    width: 1.8,
+                              return SingleChildScrollView(
+                                physics: const BouncingScrollPhysics(),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: bodyConstraints.maxHeight,
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFF00E5FF)
-                                          .withOpacity(0.12),
-                                      blurRadius: 20,
-                                      spreadRadius: 1,
-                                    ),
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.5),
-                                      blurRadius: 15,
-                                      offset: const Offset(0, 8),
-                                    ),
-                                  ],
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(22),
-                                  child: Stack(
-                                    children: [
-                                      // Rounded capsule highlight lines for found words
-                                      Positioned.fill(
-                                        child: CustomPaint(
-                                          painter: WordLinePainter(
-                                            foundWordPaths: _foundWordPaths,
-                                            hintedPath: _hintedPath,
-                                            cellSize: cellSize,
-                                            colors: _highlightColors,
-                                            blinkValue: _blinkAnimation.value,
+                                  child: IntrinsicHeight(
+                                    child: Column(
+                                      children: [
+                                        SizedBox(
+                                            height:
+                                                isShort || isNarrow ? 6 : 12),
+
+                                        // Target Words List Container ("FIND THE WORDS")
+                                        Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: isUltraNarrow
+                                                ? 10
+                                                : (isNarrow ? 12 : 18),
+                                          ),
+                                          child: Container(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: isNarrow ? 10 : 14,
+                                              vertical: isNarrow ? 10 : 12,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  Colors.black.withOpacity(0.45),
+                                              borderRadius:
+                                                  BorderRadius.circular(22),
+                                              border: Border.all(
+                                                color: Colors.white
+                                                    .withOpacity(0.18),
+                                                width: 1.2,
+                                              ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.black
+                                                      .withOpacity(0.35),
+                                                  blurRadius: 12,
+                                                  offset: const Offset(0, 4),
+                                                ),
+                                              ],
+                                            ),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  child: Row(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .center,
+                                                    children: [
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .all(4),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: const Color(
+                                                                  0xFF00E5FF)
+                                                              .withOpacity(0.2),
+                                                          shape:
+                                                              BoxShape.circle,
+                                                        ),
+                                                        child: const Icon(
+                                                            Icons
+                                                                .search_rounded,
+                                                            color: Color(
+                                                                0xFF00E5FF),
+                                                            size: 15),
+                                                      ),
+                                                      const SizedBox(width: 7),
+                                                      const Text(
+                                                        "FIND THE WORDS",
+                                                        maxLines: 1,
+                                                        style: TextStyle(
+                                                          color: Colors.white70,
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w900,
+                                                          letterSpacing: 1.2,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 8),
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 7,
+                                                          vertical: 2,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: _struckWords
+                                                                          .length ==
+                                                                      _currentWords
+                                                                          .length &&
+                                                                  _currentWords
+                                                                      .isNotEmpty
+                                                              ? const Color(
+                                                                      0xFF00E676)
+                                                                  .withOpacity(
+                                                                      0.25)
+                                                              : Colors.white
+                                                                  .withOpacity(
+                                                                      0.1),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(10),
+                                                          border: Border.all(
+                                                            color: _struckWords
+                                                                            .length ==
+                                                                        _currentWords
+                                                                            .length &&
+                                                                    _currentWords
+                                                                        .isNotEmpty
+                                                                ? const Color(
+                                                                    0xFF00E676)
+                                                                : Colors
+                                                                    .white24,
+                                                            width: 1,
+                                                          ),
+                                                        ),
+                                                        child: Text(
+                                                          "${_struckWords.length}/${_currentWords.length}",
+                                                          style: TextStyle(
+                                                            color: _struckWords
+                                                                            .length ==
+                                                                        _currentWords
+                                                                            .length &&
+                                                                    _currentWords
+                                                                        .isNotEmpty
+                                                                ? const Color(
+                                                                    0xFF00E676)
+                                                                : Colors.white,
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 10),
+                                                Wrap(
+                                                  spacing:
+                                                      isUltraNarrow ? 6 : 8,
+                                                  runSpacing:
+                                                      isUltraNarrow ? 6 : 7,
+                                                  alignment:
+                                                      WrapAlignment.center,
+                                                  children: _currentWords
+                                                      .map((word) {
+                                                    final key =
+                                                        _wordChipKeys.putIfAbsent(
+                                                            word,
+                                                            () => GlobalKey());
+                                                    final isFound =
+                                                        _foundWordPaths
+                                                            .containsKey(word);
+                                                    final isStruck =
+                                                        _struckWords
+                                                            .contains(word);
+                                                    final strikeProgress =
+                                                        _strikethroughProgress[
+                                                                word] ??
+                                                            (isStruck
+                                                                ? 1.0
+                                                                : 0.0);
+                                                    final wordIndex =
+                                                        _currentWords
+                                                            .indexOf(word);
+                                                    final wordColor =
+                                                        _highlightColors[
+                                                            wordIndex %
+                                                                _highlightColors
+                                                                    .length];
+
+                                                    return _WordChip(
+                                                      key: key,
+                                                      word: word,
+                                                      isFound: isFound,
+                                                      isStruck: isStruck,
+                                                      strikeProgress:
+                                                          strikeProgress,
+                                                      color: wordColor,
+                                                    );
+                                                  }).toList(),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      // Drag selection line
-                                      Positioned.fill(
-                                        child: CustomPaint(
-                                          painter: DragLinePainter(
-                                            start: _start,
-                                            end: _end,
-                                            cellSize: cellSize,
-                                            gridSize: gridSize,
-                                          ),
-                                        ),
-                                      ),
-                                      // Clean letters grid precisely centered on cell coordinates (zero drift)
-                                      for (int r = 0; r < gridSize; r++)
-                                        for (int col = 0; col < gridSize; col++)
-                                          Positioned(
-                                            left: col * cellSize,
-                                            top: r * cellSize,
-                                            width: cellSize,
-                                            height: cellSize,
-                                            child: Center(
-                                              child: Text(
-                                                _grid[r][col],
-                                                textAlign: TextAlign.center,
-                                                style: TextStyle(
-                                                  fontSize: (cellSize * 0.48)
-                                                      .clamp(16.0, 28.0),
-                                                  fontWeight: FontWeight.w900,
-                                                  height: 1.0,
-                                                  color: _getGridLetterColor(
-                                                      r, col),
-                                                  shadows: [
-                                                    Shadow(
-                                                      color: Colors.black
-                                                          .withOpacity(0.7),
-                                                      offset:
-                                                          const Offset(0, 1.5),
-                                                      blurRadius: 3,
-                                                    ),
+
+                                        SizedBox(
+                                            height:
+                                                isShort || isNarrow ? 10 : 18),
+
+                                        // Clean Word Search Grid
+                                        Padding(
+                                          padding: EdgeInsets.symmetric(
+                                              horizontal: gridHorizPad),
+                                          child: Center(
+                                            child: Container(
+                                              padding:
+                                                  EdgeInsets.all(gridInnerPad),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFF071424)
+                                                    .withOpacity(0.70),
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                        gridRadius),
+                                                border: Border.all(
+                                                  color: const Color(0xFF00E5FF)
+                                                      .withOpacity(0.35),
+                                                  width: 1.8,
+                                                ),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color:
+                                                        const Color(0xFF00E5FF)
+                                                            .withOpacity(0.12),
+                                                    blurRadius: 20,
+                                                    spreadRadius: 1,
+                                                  ),
+                                                  BoxShadow(
+                                                    color: Colors.black
+                                                        .withOpacity(0.5),
+                                                    blurRadius: 15,
+                                                    offset: const Offset(0, 8),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: GestureDetector(
+                                                onPanStart: (d) =>
+                                                    _handleDragStart(
+                                                        d, cellSize),
+                                                onPanUpdate: (d) =>
+                                                    _handleDragUpdate(
+                                                        d, cellSize),
+                                                onPanEnd: (_) =>
+                                                    _handleDragEnd(),
+                                                child: SizedBox(
+                                                  key: _gridKey,
+                                                  width: cellSize * gridSize,
+                                                  height: cellSize * gridSize,
+                                                  child: Stack(
+                                                    children: [
+                                                      // Rounded capsule highlight lines for found words
+                                                      Positioned.fill(
+                                                        child: CustomPaint(
+                                                          painter:
+                                                              WordLinePainter(
+                                                            foundWordPaths:
+                                                                _foundWordPaths,
+                                                            hintedPath:
+                                                                _hintedPath,
+                                                            cellSize: cellSize,
+                                                            colors:
+                                                                _highlightColors,
+                                                            blinkValue:
+                                                                _blinkAnimation
+                                                                    .value,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      // Drag selection line
+                                                      Positioned.fill(
+                                                        child: CustomPaint(
+                                                          painter:
+                                                              DragLinePainter(
+                                                            start: _start,
+                                                            end: _end,
+                                                            cellSize: cellSize,
+                                                            gridSize: gridSize,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      // Clean letters grid precisely centered on cell coordinates
+                                                      for (int r = 0;
+                                                          r < gridSize;
+                                                          r++)
+                                                        for (int col = 0;
+                                                            col < gridSize;
+                                                            col++)
+                                                          Positioned(
+                                                            left:
+                                                                col * cellSize,
+                                                            top: r * cellSize,
+                                                            width: cellSize,
+                                                            height: cellSize,
+                                                            child: Center(
+                                                              child: Text(
+                                                                _grid[r][col],
+                                                                textAlign:
+                                                                    TextAlign
+                                                                        .center,
+                                                                style:
+                                                                    TextStyle(
+                                                                  fontSize:
+                                                                      (cellSize *
+                                                                              0.46)
+                                                                          .clamp(
+                                                                              11.0,
+                                                                              28.0),
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w900,
+                                                                  height: 1.0,
+                                                                  color: _getGridLetterColor(
+                                                                      r, col),
+                                                                  shadows: [
+                                                                    Shadow(
+                                                                      color: Colors
+                                                                          .black
+                                                                          .withOpacity(
+                                                                              0.7),
+                                                                      offset:
+                                                                          const Offset(
+                                                                              0,
+                                                                              1.5),
+                                                                      blurRadius:
+                                                                          3,
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ),
                                                   ],
                                                 ),
                                               ),
                                             ),
                                           ),
-                                    ],
+                                        ),
+                                      ),
+
+                                        const Spacer(),
+
+                                        // Bottom Gauges: Time & Moves
+                                        Padding(
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: isUltraNarrow
+                                                ? 12
+                                                : (isNarrow ? 16 : 24),
+                                            vertical: isNarrow ? 6 : 12,
+                                          ),
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              timeCircle(timeLeft, 90,
+                                                  size: gaugeSize),
+                                              movesCircle(
+                                                (maxMoves ?? 0) - moveCount,
+                                                maxMoves ?? 1,
+                                                size: gaugeSize,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+
+                                        SizedBox(
+                                            height:
+                                                isShort || isNarrow ? 8 : 16),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           ),
                         ),
-
-                        const Spacer(),
-
-                        // Bottom Gauges: Time & Moves
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: isNarrow ? 6 : 12,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              timeCircle(timeLeft, 90),
-                              movesCircle(
-                                  (maxMoves ?? 0) - moveCount, maxMoves ?? 1),
-                            ],
-                          ),
-                        ),
-
-                        SizedBox(height: isNarrow ? 8 : 16),
                       ],
                     ),
                   ),
@@ -2221,8 +2481,16 @@ class WordSearchPageState extends State<WordSearchPage>
                               ? (1.0 - (letterT - 0.90) / 0.10).clamp(0.0, 1.0)
                               : 1.0;
 
+                          final RenderBox? gridBox = _gridKey.currentContext
+                              ?.findRenderObject() as RenderBox?;
+                          final double flightCellSize =
+                              (gridBox != null && gridBox.hasSize)
+                                  ? gridBox.size.width / gridSize
+                                  : ((min(screenWidth, 550.0) -
+                                          (isNarrow ? 28.0 : 36.0)) /
+                                      gridSize);
                           final circleSize =
-                              (cellSize * 0.78).clamp(32.0, 48.0);
+                              (flightCellSize * 0.78).clamp(28.0, 48.0);
 
                           return Positioned(
                             left: curX,

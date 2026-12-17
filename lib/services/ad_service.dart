@@ -72,6 +72,18 @@ class AdService {
             posterData['gamePhoto'] = photoUrl;
           }
 
+          // Normalize display duration (default 5s, 0 allows immediate close)
+          final int? rawDuration =
+              (posterData['durationSeconds'] as num?)?.toInt() ??
+                  (posterData['duration'] as num?)?.toInt();
+          final int? rawMinutes =
+              (posterData['durationMinutes'] as num?)?.toInt();
+          posterData['durationSeconds'] = rawDuration != null
+              ? (rawDuration < 0 ? 0 : rawDuration)
+              : (rawMinutes != null
+                  ? (rawMinutes < 0 ? 0 : rawMinutes * 60)
+                  : 5);
+
           print('Ad data fetched successfully: $posterData');
           return posterData;
         } else {

@@ -15,7 +15,7 @@ class PersonalAdScreen extends StatefulWidget {
 }
 
 class _PersonalAdScreenState extends State<PersonalAdScreen> {
-  int _remainingSeconds = 15;
+  int _remainingSeconds = 5;
   bool _canCancel = false;
   Timer? _timer;
   Map<String, dynamic>? _adData;
@@ -55,11 +55,18 @@ class _PersonalAdScreenState extends State<PersonalAdScreen> {
         if (data != null &&
             data['gamePhoto'] != null &&
             data['gamePhoto'].toString().trim().isNotEmpty) {
+          final int durationSeconds =
+              ((data['durationSeconds'] as num?)?.toInt() ?? 5)
+                  .clamp(0, 3600);
           setState(() {
             _adData = data;
+            _remainingSeconds = durationSeconds;
+            _canCancel = durationSeconds == 0;
             _isLoading = false;
           });
-          _startTimer();
+          if (durationSeconds > 0) {
+            _startTimer();
+          }
         } else {
           // If no ad data, go directly to next screen
           _navigateToNextScreen();
@@ -161,7 +168,7 @@ class _PersonalAdScreenState extends State<PersonalAdScreen> {
                     child: Center(
                       child: Image.network(
                         photoUrl,
-                        fit: BoxFit.cover,
+                        fit: BoxFit.contain,
                         alignment: Alignment.center,
                         loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) return child;

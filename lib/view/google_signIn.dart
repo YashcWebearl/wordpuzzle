@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
@@ -286,12 +285,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ScreenUtil.init(context);
-    final double screenWidth = MediaQuery.of(context).size.width;
-    final bool isNarrow = screenWidth < 360;
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final bool isUltraNarrow = screenSize.width < 310;
+    final bool isNarrow = screenSize.width < 360;
+    final bool isCompact = screenSize.height < 560;
 
-    final double horizontalPadding = isNarrow ? 14.0 : 22.0;
-    final double cardPadding = isNarrow ? 18.0 : 28.0;
+    final double horizontalPadding =
+        isUltraNarrow ? 10.0 : (isNarrow ? 14.0 : 22.0);
+    final double cardPadding = isUltraNarrow ? 14.0 : (isNarrow ? 18.0 : 28.0);
 
     return Scaffold(
       body: BackgroundContainer(
@@ -416,24 +417,27 @@ class _LoginScreenState extends State<LoginScreen> {
 
                                       const SizedBox(height: 12),
 
-                                      const Text(
-                                        "Welcome Back",
-                                        style: TextStyle(
-                                          fontSize: 28,
-                                          fontWeight: FontWeight.w900,
-                                          color: Colors.white,
-                                          letterSpacing: 1.0,
-                                          shadows: [
-                                            Shadow(
-                                              color: Color(0xFF00E5FF),
-                                              blurRadius: 16,
-                                            ),
-                                            Shadow(
-                                              color: Colors.black54,
-                                              offset: Offset(0, 2),
-                                              blurRadius: 4,
-                                            ),
-                                          ],
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          "Welcome Back",
+                                          style: TextStyle(
+                                            fontSize: isNarrow ? 24 : 28,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white,
+                                            letterSpacing: 1.0,
+                                            shadows: const [
+                                              Shadow(
+                                                color: Color(0xFF00E5FF),
+                                                blurRadius: 16,
+                                              ),
+                                              Shadow(
+                                                color: Colors.black54,
+                                                offset: Offset(0, 2),
+                                                blurRadius: 4,
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
 
@@ -443,14 +447,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                         "Login with your email or Google to continue.",
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
-                                          fontSize: 14.5,
+                                          fontSize: isNarrow ? 13 : 14.5,
                                           color: Colors.white
                                               .withValues(alpha: 0.75),
                                           fontWeight: FontWeight.w500,
                                         ),
                                       ),
 
-                                      const SizedBox(height: 28),
+                                      SizedBox(height: isCompact ? 18 : 28),
 
                                       // Email Input Field
                                       _buildGlassTextField(
@@ -557,35 +561,39 @@ class _LoginScreenState extends State<LoginScreen> {
                                         glowColor: Colors.white,
                                         isLoading: googleLoading,
                                         onPressed: googleLoading ? null : () => checkInternetAndProceed(context, _handleGoogleSignIn),
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Image.asset(
-                                              'assets/google_logo.png',
-                                              width: 22,
-                                              height: 22,
-                                            ),
-                                            const SizedBox(width: 12),
-                                            const Text(
-                                              'Login with Google',
-                                              style: TextStyle(
-                                                color: Color(0xFF263238),
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: 0.3,
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Image.asset(
+                                                'assets/google_logo.png',
+                                                width: 22,
+                                                height: 22,
                                               ),
-                                            ),
-                                          ],
+                                              const SizedBox(width: 12),
+                                              const Text(
+                                                'Login with Google',
+                                                style: TextStyle(
+                                                  color: Color(0xFF263238),
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: 0.3,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
 
-                                      const SizedBox(height: 28),
+                                      SizedBox(height: isCompact ? 18 : 28),
 
                                       // Register / Login Toggle
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
+                                      Wrap(
+                                        alignment: WrapAlignment.center,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
                                         children: [
                                           Text(
                                             "New player? ",

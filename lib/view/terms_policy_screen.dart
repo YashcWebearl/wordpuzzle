@@ -218,6 +218,9 @@ class _TermsAndPolicyScreenState extends State<TermsAndPolicyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final bool isNarrow = size.width < 360;
+    final bool isShort = size.height < 540;
     final bool hasDetails = !isLoading &&
         !hasError &&
         content != null &&
@@ -233,28 +236,34 @@ class _TermsAndPolicyScreenState extends State<TermsAndPolicyScreen> {
           child: SafeArea(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
+                constraints: const BoxConstraints(maxWidth: 680),
                 child: Column(
                   children: [
                     // Title Header
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 20.0, vertical: 16.0),
-                      child: Text(
-                        title ?? defaultTitle,
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          shadows: [
-                            Shadow(
-                              color: Colors.black54,
-                              offset: Offset(0, 2),
-                              blurRadius: 4,
-                            ),
-                          ],
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isNarrow ? 14.0 : 20.0,
+                        vertical: isShort ? 10.0 : 16.0,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          title ?? defaultTitle,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: isNarrow ? 20 : 24,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                            shadows: const [
+                              Shadow(
+                                color: Colors.black54,
+                                offset: Offset(0, 2),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                          textAlign: TextAlign.center,
                         ),
-                        textAlign: TextAlign.center,
                       ),
                     ),
 
@@ -263,8 +272,9 @@ class _TermsAndPolicyScreenState extends State<TermsAndPolicyScreen> {
                       Expanded(
                         child: Container(
                           width: double.infinity,
-                          margin: const EdgeInsets.symmetric(horizontal: 20),
-                          padding: const EdgeInsets.all(16),
+                          margin: EdgeInsets.symmetric(
+                              horizontal: isNarrow ? 12 : 20),
+                          padding: EdgeInsets.all(isNarrow ? 12 : 16),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.55),
                             borderRadius: BorderRadius.circular(16),
@@ -279,9 +289,9 @@ class _TermsAndPolicyScreenState extends State<TermsAndPolicyScreen> {
                               physics: const BouncingScrollPhysics(),
                               child: Text(
                                 content!,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 15,
+                                  fontSize: isNarrow ? 13.5 : 15,
                                   height: 1.5,
                                 ),
                               ),
@@ -296,8 +306,9 @@ class _TermsAndPolicyScreenState extends State<TermsAndPolicyScreen> {
                           child: Container(
                             width: double.infinity,
                             constraints: const BoxConstraints(maxWidth: 300),
-                            margin: const EdgeInsets.symmetric(horizontal: 20),
-                            padding: const EdgeInsets.all(24),
+                            margin: EdgeInsets.symmetric(
+                                horizontal: isNarrow ? 14 : 20),
+                            padding: EdgeInsets.all(isNarrow ? 18 : 24),
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.65),
                               borderRadius: BorderRadius.circular(20),
@@ -312,55 +323,60 @@ class _TermsAndPolicyScreenState extends State<TermsAndPolicyScreen> {
                                 ),
                               ],
                             ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (isLoading) ...[
-                                  const CircularProgressIndicator(
-                                      color: Colors.white),
-                                  const SizedBox(height: 16),
-                                  const Text(
-                                    "Loading policy...",
-                                    style: TextStyle(
-                                        color: Colors.white, fontSize: 16),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ] else if (hasError) ...[
-                                  const Icon(
-                                    Icons.error_outline,
-                                    color: Colors.orangeAccent,
-                                    size: 48,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    content ?? "Failed to load policy.",
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  const SizedBox(height: 16),
-                                  OutlinedButton.icon(
-                                    onPressed: _fetchPolicy,
-                                    icon: const Icon(Icons.refresh,
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (isLoading) ...[
+                                    const CircularProgressIndicator(
                                         color: Colors.white),
-                                    label: const Text(
-                                      "Retry",
-                                      style: TextStyle(color: Colors.white),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      "Loading policy...",
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: isNarrow ? 14 : 16,
+                                      ),
+                                      textAlign: TextAlign.center,
                                     ),
-                                    style: OutlinedButton.styleFrom(
-                                      side: BorderSide(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.5)),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(20),
+                                  ] else if (hasError) ...[
+                                    const Icon(
+                                      Icons.error_outline,
+                                      color: Colors.orangeAccent,
+                                      size: 48,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      content ?? "Failed to load policy.",
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: isNarrow ? 14 : 16,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    OutlinedButton.icon(
+                                      onPressed: _fetchPolicy,
+                                      icon: const Icon(Icons.refresh,
+                                          color: Colors.white),
+                                      label: const Text(
+                                        "Retry",
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        side: BorderSide(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.5)),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
@@ -368,20 +384,25 @@ class _TermsAndPolicyScreenState extends State<TermsAndPolicyScreen> {
 
                     // Optional Scroll Hint when details present & scroll needed
                     if (hasDetails && !canAccept)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8.0),
-                        child: Text(
+                      Padding(
+                        padding: EdgeInsets.only(
+                          top: 8.0,
+                          left: isNarrow ? 12 : 20,
+                          right: isNarrow ? 12 : 20,
+                        ),
+                        child: const Text(
                           "Scroll down to enable Accept button",
+                          textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.white70, fontSize: 12),
                         ),
                       ),
 
                     // Bottom Button Padding & Action
                     Padding(
-                      padding: const EdgeInsets.all(20.0),
+                      padding: EdgeInsets.all(isShort || isNarrow ? 14.0 : 20.0),
                       child: SizedBox(
                         width: double.infinity,
-                        height: 50,
+                        height: isShort ? 46 : 50,
                         child: ElevatedButton(
                           onPressed: (canAccept && !isSubmitting)
                               ? _handleAccept
@@ -406,14 +427,18 @@ class _TermsAndPolicyScreenState extends State<TermsAndPolicyScreen> {
                                     color: Colors.white,
                                   ),
                                 )
-                              : Text(
-                                  "Accept & Continue",
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: canAccept
-                                        ? Colors.white
-                                        : Colors.white54,
+                              : FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    "Accept & Continue",
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: isNarrow ? 16 : 18,
+                                      fontWeight: FontWeight.bold,
+                                      color: canAccept
+                                          ? Colors.white
+                                          : Colors.white54,
+                                    ),
                                   ),
                                 ),
                         ),
