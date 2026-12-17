@@ -1099,9 +1099,10 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
 
                         // 4. Center Area: Floating Boy with 5 Balloons
                         Expanded(
-                          child: LayoutBuilder(
-                            builder: (context, charConstraints) {
-                              return Center(
+                          child: ClipRect(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Center(
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: BalloonCharacterWidget(
@@ -1109,8 +1110,8 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
                                     expression: _boyExpression,
                                   ),
                                 ),
-                              );
-                            },
+                              ),
+                            ),
                           ),
                         ),
 

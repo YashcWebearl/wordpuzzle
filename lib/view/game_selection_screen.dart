@@ -2224,39 +2224,63 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
   }
 
   Widget _buildGameHeroArt(_GameItemModel game, {bool isCompact = false}) {
-    if (game.id == 'crossword') {
-      return CrosswordLogo(
-        size: isCompact ? 100 : 135,
-        animate: true,
-      );
-    }
-    if (game.id == 'scramble') {
-      return ScrambleLogo(
-        size: isCompact ? 96 : 130,
-        animate: true,
-      );
-    }
-    if (game.id == 'balloon') {
-      return BalloonRescueLogo(
-        size: isCompact ? 96 : 130,
-        animate: true,
-      );
-    }
-    if (game.imagePath != null) {
-      final double imgSize = isCompact ? 94 : 125;
-      return Image.asset(
-        game.imagePath!,
-        width: imgSize,
-        height: imgSize,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => Icon(
-          game.fallbackIcon,
-          size: isCompact ? 64 : 80,
-          color: game.primaryColor,
-        ),
-      );
-    }
-    return _buildCrosswordHeroArt(game);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final screenSize = MediaQuery.sizeOf(context);
+        final availW = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : screenSize.width;
+        final availH = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : screenSize.height * 0.25;
+        final base = math.min(availW, availH);
+        final double logoSize =
+            (isCompact ? base * 0.72 : base * 0.85).clamp(64.0, 135.0);
+
+        if (game.id == 'crossword') {
+          return FittedBox(
+            fit: BoxFit.contain,
+            child: CrosswordLogo(
+              size: logoSize,
+              animate: true,
+            ),
+          );
+        }
+        if (game.id == 'scramble') {
+          return FittedBox(
+            fit: BoxFit.contain,
+            child: ScrambleLogo(
+              size: logoSize.clamp(64.0, 130.0),
+              animate: true,
+            ),
+          );
+        }
+        if (game.id == 'balloon') {
+          return FittedBox(
+            fit: BoxFit.contain,
+            child: BalloonRescueLogo(
+              size: logoSize.clamp(64.0, 130.0),
+              animate: true,
+            ),
+          );
+        }
+        if (game.imagePath != null) {
+          final double imgSize = logoSize.clamp(60.0, 125.0);
+          return Image.asset(
+            game.imagePath!,
+            width: imgSize,
+            height: imgSize,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => Icon(
+              game.fallbackIcon,
+              size: (imgSize * 0.65).clamp(40.0, 80.0),
+              color: game.primaryColor,
+            ),
+          );
+        }
+        return _buildCrosswordHeroArt(game);
+      },
+    );
   }
 
   Widget _buildCrosswordHeroArt(_GameItemModel game) {

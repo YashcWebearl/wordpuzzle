@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -1047,7 +1048,11 @@ class DailyService {
         final decoded = json.decode(response.body);
         if (decoded is Map<String, dynamic> && decoded['success'] == true) {
           if (spinType == 'free') {
-            await prefs.setString('daily_last_spin_date_$userId', todayStr);
+            final serverDate = _parseServerDateHeader(response.headers);
+            await prefs.setString(
+              'daily_last_spin_date_$userId',
+              serverDate ?? todayStr,
+            );
           }
           return decoded;
         }
@@ -1066,6 +1071,22 @@ class DailyService {
     };
   }
 
+  /// Parses the HTTP `date` response header into a `YYYY-MM-DD` local date string.
+  String? _parseServerDateHeader(Map<String, String> headers) {
+    final raw = headers['date'] ?? headers['Date'];
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final dt = HttpDate.parse(raw).toLocal();
+      final y = dt.year.toString().padLeft(4, '0');
+      final m = dt.month.toString().padLeft(2, '0');
+      final d = dt.day.toString().padLeft(2, '0');
+      return '$y-$m-$d';
+    } catch (e) {
+      debugPrint('🎡 [DailyService] _parseServerDateHeader error: $e');
+      return null;
+    }
+  }
+
   /// 6. GET /api/daily/spin-status
   Future<Map<String, dynamic>?> getSpinStatus() async {
     try {
@@ -1075,10 +1096,18 @@ class DailyService {
           .get(url, headers: headers)
           .timeout(const Duration(seconds: 6));
       if (response.statusCode == 200) {
-        return json.decode(response.body);
+        final decoded = json.decode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          final serverDate = _parseServerDateHeader(response.headers);
+          decoded['_serverDate'] = serverDate;
+          debugPrint(
+            '🎡 [DailyService] getSpinStatus: serverDate=$serverDate, data=$decoded',
+          );
+          return decoded;
+        }
       }
     } catch (e) {
-      debugPrint('DailyService: getSpinStatus error: $e');
+      debugPrint('🎡 [DailyService] getSpinStatus error: $e');
     }
     return null;
   }

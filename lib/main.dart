@@ -114,12 +114,20 @@ class _WordSearchAppState extends State<WordSearchApp> {
           title: 'Word Search Puzzle',
           debugShowCheckedModeBanner: false,
           builder: (context, child) {
-            return ColoredBox(
-              color: const Color(0xFF000814),
-              child: SafeArea(
-                top: false,
-                bottom: true,
-                child: child ?? const SizedBox.shrink(),
+            final mediaQuery = MediaQuery.of(context);
+            final clampedScaler = mediaQuery.textScaler.clamp(
+              minScaleFactor: 0.85,
+              maxScaleFactor: 1.05,
+            );
+            return MediaQuery(
+              data: mediaQuery.copyWith(textScaler: clampedScaler),
+              child: ColoredBox(
+                color: const Color(0xFF000814),
+                child: SafeArea(
+                  top: false,
+                  bottom: true,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             );
           },

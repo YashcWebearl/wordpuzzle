@@ -1313,6 +1313,7 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Icon(
             Icons.touch_app_rounded,
@@ -1322,11 +1323,16 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
           SizedBox(width: isCompact ? 4 : 6),
           Text(
             "Moves: $_remainingMoves",
+            textHeightBehavior: const TextHeightBehavior(
+              applyHeightToFirstAscent: false,
+              applyHeightToLastDescent: false,
+            ),
             style: TextStyle(
               color: isLowMoves ? const Color(0xFFFF5252) : Colors.white,
               fontSize: isCompact ? 12.5 : 14.5,
               fontWeight: FontWeight.w900,
               letterSpacing: 0.5,
+              height: 1.0,
             ),
           ),
         ],

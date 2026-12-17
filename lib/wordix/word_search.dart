@@ -823,14 +823,17 @@ class WordSearchPageState extends State<WordSearchPage>
   // }
   List<String> _generateDynamicWords() {
     final apiLevel = GameWordsService().getLevelData('wordix', level);
-    if (apiLevel != null && apiLevel['words'] is List && (apiLevel['words'] as List).isNotEmpty) {
+    if (apiLevel != null &&
+        apiLevel['words'] is List &&
+        (apiLevel['words'] as List).isNotEmpty) {
       final apiWords = (apiLevel['words'] as List)
           .map((w) => w.toString().trim().toUpperCase())
           .where((w) => w.isNotEmpty && w.length <= gridSize)
           .toSet()
           .toList();
       if (apiWords.isNotEmpty) {
-        debugPrint('🌐 [Wordix] Level $level words loaded from BACKEND API/CACHE (${apiWords.length} words)');
+        debugPrint(
+            '🌐 [Wordix] Level $level words loaded from BACKEND API/CACHE (${apiWords.length} words)');
         _usedWords.addAll(apiWords);
         return apiWords;
       }
@@ -847,7 +850,8 @@ class WordSearchPageState extends State<WordSearchPage>
       availableWords.addAll(_wordBank.values
           .expand((words) => words)
           .toSet()
-          .where((word) => word.length <= gridSize && !_usedWords.contains(word)));
+          .where(
+              (word) => word.length <= gridSize && !_usedWords.contains(word)));
     }
     availableWords.shuffle(_random);
     final candidateCount = max(8, 5 + gridSize ~/ 2);
@@ -1913,9 +1917,8 @@ class WordSearchPageState extends State<WordSearchPage>
                         // Top HUD Bar
                         Padding(
                           padding: EdgeInsets.symmetric(
-                            horizontal: isUltraNarrow
-                                ? 8
-                                : (isNarrowTop ? 10 : 16),
+                            horizontal:
+                                isUltraNarrow ? 8 : (isNarrowTop ? 10 : 16),
                             vertical: isNarrowTop ? 8 : 12,
                           ),
                           child: Row(
@@ -2033,9 +2036,8 @@ class WordSearchPageState extends State<WordSearchPage>
                               final double gridHorizPad = isUltraNarrow
                                   ? 10.0
                                   : (isNarrow ? 12.0 : 16.0);
-                              final double gridInnerPad = isUltraNarrow
-                                  ? 6.0
-                                  : (isNarrow ? 8.0 : 10.0);
+                              final double gridInnerPad =
+                                  isUltraNarrow ? 6.0 : (isNarrow ? 8.0 : 10.0);
                               final double gridRadius = isUltraNarrow
                                   ? 16.0
                                   : (isNarrow ? 20.0 : 24.0);
@@ -2080,8 +2082,8 @@ class WordSearchPageState extends State<WordSearchPage>
                                               vertical: isNarrow ? 10 : 12,
                                             ),
                                             decoration: BoxDecoration(
-                                              color:
-                                                  Colors.black.withOpacity(0.45),
+                                              color: Colors.black
+                                                  .withOpacity(0.45),
                                               borderRadius:
                                                   BorderRadius.circular(22),
                                               border: Border.all(
@@ -2208,11 +2210,10 @@ class WordSearchPageState extends State<WordSearchPage>
                                                       isUltraNarrow ? 6 : 7,
                                                   alignment:
                                                       WrapAlignment.center,
-                                                  children: _currentWords
-                                                      .map((word) {
-                                                    final key =
-                                                        _wordChipKeys.putIfAbsent(
-                                                            word,
+                                                  children:
+                                                      _currentWords.map((word) {
+                                                    final key = _wordChipKeys
+                                                        .putIfAbsent(word,
                                                             () => GlobalKey());
                                                     final isFound =
                                                         _foundWordPaths
@@ -2356,18 +2357,19 @@ class WordSearchPageState extends State<WordSearchPage>
                                                                         .center,
                                                                 style:
                                                                     TextStyle(
-                                                                  fontSize:
-                                                                      (cellSize *
-                                                                              0.46)
-                                                                          .clamp(
-                                                                              11.0,
-                                                                              28.0),
+                                                                  fontSize: (cellSize *
+                                                                          0.46)
+                                                                      .clamp(
+                                                                          11.0,
+                                                                          28.0),
                                                                   fontWeight:
                                                                       FontWeight
                                                                           .w900,
                                                                   height: 1.0,
-                                                                  color: _getGridLetterColor(
-                                                                      r, col),
+                                                                  color:
+                                                                      _getGridLetterColor(
+                                                                          r,
+                                                                          col),
                                                                   shadows: [
                                                                     Shadow(
                                                                       color: Colors
@@ -2386,13 +2388,13 @@ class WordSearchPageState extends State<WordSearchPage>
                                                               ),
                                                             ),
                                                           ),
-                                                  ],
+                                                    ],
+                                                  ),
                                                 ),
                                               ),
                                             ),
                                           ),
                                         ),
-                                      ),
 
                                         const Spacer(),
 
@@ -2647,33 +2649,40 @@ class WordSearchPageState extends State<WordSearchPage>
                 width: 1.4,
               ),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text(
-                  "TIME",
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: Colors.white70,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.5,
-                  ),
+            child: Padding(
+              padding: EdgeInsets.all(size * 0.12),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text(
+                      "TIME",
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    Text(
+                      "$timeLeft",
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: ringColor,
+                        shadows: [
+                          Shadow(
+                            color: ringColor.withOpacity(0.6),
+                            blurRadius: 8,
+                          )
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  "$timeLeft",
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: ringColor,
-                    shadows: [
-                      Shadow(
-                        color: ringColor.withOpacity(0.6),
-                        blurRadius: 8,
-                      )
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -2741,33 +2750,40 @@ class WordSearchPageState extends State<WordSearchPage>
                 width: 1.4,
               ),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text(
-                  "MOVES",
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: Colors.white70,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.5,
-                  ),
+            child: Padding(
+              padding: EdgeInsets.all(size * 0.10),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text(
+                      "MOVES",
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    Text(
+                      "$remainingMoves",
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: ringColor,
+                        shadows: [
+                          Shadow(
+                            color: ringColor.withOpacity(0.6),
+                            blurRadius: 8,
+                          )
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  "$remainingMoves",
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: ringColor,
-                    shadows: [
-                      Shadow(
-                        color: ringColor.withOpacity(0.6),
-                        blurRadius: 8,
-                      )
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],

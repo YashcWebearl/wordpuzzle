@@ -122,9 +122,9 @@ class _BalloonRescueLogoState extends State<BalloonRescueLogo>
                         ],
                       ),
                       child: Center(
-                        child: Text(
-                          '👦',
-                          style: TextStyle(fontSize: widget.size * 0.18),
+                        child: CustomPaint(
+                          size: Size.square(widget.size * 0.22),
+                          painter: _BoyFacePainter(),
                         ),
                       ),
                     ),
@@ -276,4 +276,79 @@ class _MiniBalloon {
   final Color baseColor;
   final Color highlightColor;
   const _MiniBalloon(this.pos, this.radius, this.baseColor, this.highlightColor);
+}
+
+class _BoyFacePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final cx = w * 0.5;
+    final cy = h * 0.54;
+    final faceR = w * 0.36;
+
+    // Ears
+    final earPaint = Paint()..color = const Color(0xFFFFB300);
+    canvas.drawCircle(Offset(cx - faceR * 0.95, cy + faceR * 0.05), faceR * 0.22, earPaint);
+    canvas.drawCircle(Offset(cx + faceR * 0.95, cy + faceR * 0.05), faceR * 0.22, earPaint);
+
+    // Face
+    final facePaint = Paint()..color = const Color(0xFFFFD54F);
+    canvas.drawCircle(Offset(cx, cy), faceR, facePaint);
+
+    // Dark brown hair cap with bangs
+    final hairPaint = Paint()..color = const Color(0xFF4E342E);
+    final hairPath = Path()
+      ..moveTo(cx - faceR * 1.02, cy - faceR * 0.05)
+      ..quadraticBezierTo(cx - faceR * 1.05, cy - faceR * 1.15, cx, cy - faceR * 1.12)
+      ..quadraticBezierTo(cx + faceR * 1.05, cy - faceR * 1.15, cx + faceR * 1.02, cy - faceR * 0.05)
+      ..quadraticBezierTo(cx + faceR * 0.72, cy - faceR * 0.48, cx + faceR * 0.32, cy - faceR * 0.38)
+      ..quadraticBezierTo(cx - faceR * 0.05, cy - faceR * 0.62, cx - faceR * 0.45, cy - faceR * 0.36)
+      ..quadraticBezierTo(cx - faceR * 0.80, cy - faceR * 0.42, cx - faceR * 1.02, cy - faceR * 0.05)
+      ..close();
+    canvas.drawPath(hairPath, hairPaint);
+
+    // Eyebrows
+    final browPaint = Paint()
+      ..color = const Color(0xFF3E2723)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (w * 0.045).clamp(1.2, 3.0)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCenter(center: Offset(cx - faceR * 0.34, cy - faceR * 0.12), width: faceR * 0.34, height: faceR * 0.22),
+      3.5,
+      2.3,
+      false,
+      browPaint,
+    );
+    canvas.drawArc(
+      Rect.fromCenter(center: Offset(cx + faceR * 0.34, cy - faceR * 0.12), width: faceR * 0.34, height: faceR * 0.22),
+      3.5,
+      2.3,
+      false,
+      browPaint,
+    );
+
+    // Eyes
+    final eyePaint = Paint()..color = const Color(0xFF212121);
+    canvas.drawCircle(Offset(cx - faceR * 0.34, cy + faceR * 0.08), faceR * 0.12, eyePaint);
+    canvas.drawCircle(Offset(cx + faceR * 0.34, cy + faceR * 0.08), faceR * 0.12, eyePaint);
+
+    // Smile
+    final smilePaint = Paint()
+      ..color = const Color(0xFF5D4037)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (w * 0.05).clamp(1.4, 3.2)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCenter(center: Offset(cx, cy + faceR * 0.34), width: faceR * 0.52, height: faceR * 0.34),
+      0.25,
+      2.64,
+      false,
+      smilePaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

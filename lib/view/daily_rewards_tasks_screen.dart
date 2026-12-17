@@ -66,6 +66,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       _claimingTaskId != null ||
       _isClaimingAllPrevious;
   bool _hasFreeSpinToday = true;
+  String? _serverSpinDate;
   int _adSpinsRemaining = 3;
 
   // ── Streak State (UI) ──
@@ -101,6 +102,10 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     if (!mounted) return;
     setState(() {
       _pendingVisualCoins = 0;
+      _isRewardDialogActive = false;
+      _isClaimingStreak = false;
+      _claimingTaskId = null;
+      _isClaimingAllPrevious = false;
     });
   }
 
@@ -458,6 +463,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         Tween<double>(begin: 0.0, end: 0.0).animate(_wheelController);
 
     _initAndLoadData();
+    _checkFreeSpinStatus();
     _backgroundSyncFuture = _triggerBackgroundCoinSync();
   }
 
@@ -654,6 +660,43 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       _hasFreeSpinToday = (spin['hasFreeSpin'] as bool?) ?? true;
       _adSpinsRemaining = (spin['adSpinsRemaining'] as int?) ?? 3;
     });
+  }
+
+  Future<void> _checkFreeSpinStatus() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime.now();
+      final localTodayStr =
+          '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+      final statusRes = await DailyService().getSpinStatus();
+      final serverDate = statusRes?['_serverDate'] as String?;
+      final backendHasFreeSpin = (statusRes?['hasFreeSpin'] as bool?) ??
+          (statusRes?['data']?['hasFreeSpin'] as bool?);
+
+      final userId = prefs.getString('user_id') ??
+          prefs.getString('userId') ??
+          'guest';
+      final lastSpinDate = prefs.getString('daily_last_spin_date_$userId') ??
+          prefs.getString('daily_last_spin_date');
+
+      final effectiveTodayStr = serverDate ?? localTodayStr;
+      final dateAllowsFreeSpin = (lastSpinDate != effectiveTodayStr);
+      final finalHasFreeSpin =
+          (backendHasFreeSpin ?? true) && dateAllowsFreeSpin;
+
+      debugPrint(
+        '🎡 [_checkFreeSpinStatus] serverDate=$serverDate, localToday=$localTodayStr, lastSpinDate=$lastSpinDate, backendHasFreeSpin=$backendHasFreeSpin, final=$finalHasFreeSpin',
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _serverSpinDate = serverDate;
+        _hasFreeSpinToday = finalHasFreeSpin;
+      });
+    } catch (e) {
+      debugPrint('🎡 [_checkFreeSpinStatus] error: $e');
+    }
   }
 
   void _assignTaskIconAndDetails(Map<String, dynamic> task, String key) {
@@ -1347,6 +1390,22 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         _hasFreeSpinToday = false;
       }
     });
+
+    if (buttonType == 'free') {
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime.now();
+      final localTodayStr =
+          '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final dateToSave = _serverSpinDate ?? localTodayStr;
+      final userId = prefs.getString('user_id') ??
+          prefs.getString('userId') ??
+          'guest';
+      await prefs.setString('daily_last_spin_date_$userId', dateToSave);
+      await prefs.setString('daily_last_spin_date', dateToSave);
+      debugPrint(
+        '🎡 [_executeWheelSpin] Saved daily_last_spin_date=$dateToSave (server=$_serverSpinDate, local=$localTodayStr)',
+      );
+    }
 
     // 🚀 INSTANT 0ms SPIN: Wheel starts fast spinning immediately!
     _fastSpinController.repeat();
@@ -3355,30 +3414,26 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                       border: Border.all(
                           color: const Color(0xFF00E676), width: 1.2),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.check_circle_rounded,
-                          color: Color(0xFF00E676),
-                          size: 14,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          'CLAIMED',
-                          style: GoogleFonts.dynaPuff(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                            color: const Color(0xFF00E676),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'CLAIMED',
+                            style: GoogleFonts.dynaPuff(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: const Color(0xFF00E676),
+                            ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   )
                 : isCompleted
                     ? App3DButton.amber(
                         text: 'CLAIM',
-                        icon: Icons.card_giftcard_rounded,
                         width: buttonWidth,
                         fontSize: isSmallScreen ? 10 : 10.5,
                         height: 36,
