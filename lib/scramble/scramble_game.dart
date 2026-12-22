@@ -11,6 +11,7 @@ import 'package:word_puzzle/db/prefs.dart';
 import 'package:word_puzzle/services/daily_service.dart';
 import 'package:word_puzzle/view/ad_show.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
+import 'package:word_puzzle/widget/checkinternet.dart';
 import 'package:word_puzzle/widget/coin_container.dart';
 import 'package:word_puzzle/widget/coin_service.dart';
 import 'package:word_puzzle/widget/hint_button.dart';
@@ -816,18 +817,27 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
       _gameTimer?.cancel();
       final movesUsed = math.max(0, _totalMoves - _remainingMoves);
 
+      final bool isOnline = await hasInternetConnection();
+      final int rewardCoins = isOnline ? 3 : 0;
+
       // Credit coins and save level immediately before delay/Ad so early exit never loses progress
       if (mounted) {
-        setState(() => _pendingVisualCoins = 3);
+        setState(() => _pendingVisualCoins = rewardCoins);
       }
-      Provider.of<CoinProvider>(context, listen: false)
-          .addCoins(3, isWinner: false, instant: true);
+      if (isOnline) {
+        Provider.of<CoinProvider>(context, listen: false)
+            .addCoins(3, isWinner: false, instant: true);
+        DailyService().updateTaskProgress(
+          taskKey: 'win_scramble',
+          gameName: 'scramble',
+          showSnackbar: false,
+        );
+      } else {
+        Fluttertoast.showToast(
+          msg: "Offline mode: No coins or daily progress earned.",
+        );
+      }
       ScrambleLevelService.completeLevel(widget.level, stars: 3);
-      DailyService().updateTaskProgress(
-        taskKey: 'win_scramble',
-        gameName: 'scramble',
-        showSnackbar: false,
-      );
 
       await Future.delayed(const Duration(milliseconds: 500));
       if (!mounted) return;
@@ -839,13 +849,15 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
             isRewardAd: false,
             onAdComplete: () {
               if (!mounted) return;
-              DailyService().notifyIfCompleted('win_scramble');
+              if (isOnline) {
+                DailyService().notifyIfCompleted('win_scramble');
+              }
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
                   builder: (_) => ScrambleSuccessScreen(
                     level: widget.level,
-                    coinsEarned: 3,
+                    coinsEarned: rewardCoins,
                     isWin: true,
                     movesUsed: movesUsed,
                     alreadyCredited: true,

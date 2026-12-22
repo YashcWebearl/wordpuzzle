@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widget/base_url.dart'; // for LURL
+import '../widget/checkinternet.dart';
 import '../widget/top_task_snackbar.dart';
 
 /// Unified Daily Streak Rewards, Tasks & Lucky Spin Hub Service for Word Puzzle
@@ -395,7 +396,7 @@ class DailyService {
           'DailyService: Backend status error: $e. Falling back to local cache.');
     }
 
-    return await _getLocalDailyStatus(todayStr, userId: userId);
+    return await getLocalCachedStatus();
   }
 
   int _computeUnlockedDay(String cycleStartStr, String todayStr) {
@@ -676,6 +677,14 @@ class DailyService {
     String gameName = 'Wordix',
     bool showSnackbar = true,
   }) async {
+    // Skip daily task progress completely when offline
+    final isOnline = await hasInternetConnection();
+    if (!isOnline) {
+      debugPrint(
+          '📴 [DailyService] Offline: skipping task progress for $taskKey');
+      return null;
+    }
+
     final match = defaultDailyTasks.firstWhere(
       (t) => t['taskKey'] == taskKey,
       orElse: () => <String, dynamic>{},
@@ -698,8 +707,8 @@ class DailyService {
     final int oldProg = prefs.getInt(progKey) ?? 0;
     final int localProg = oldProg + increment;
     await prefs.setInt(progKey, localProg);
-    await _enqueuePendingTaskProgress(
-        prefs, userId, todayStr, taskKey, increment, gameName);
+    debugPrint(
+        '📝 [DailyService] Local update (NO offline enqueue): $taskKey $oldProg -> $localProg (+$increment)');
 
     final target = (match['target'] as int?) ?? 2;
     final taskTitle = match['title']?.toString() ?? '';
@@ -712,7 +721,7 @@ class DailyService {
     Map<String, dynamic>? backendResult;
     bool backendJustCompleted = false;
 
-    // 2. Sync to Backend
+    // 2. Sync to Backend (single attempt — no pending retry queue to avoid double-counting on connection abort)
     _inFlightTaskKeys.add(taskKey);
     try {
       final headers = await _getHeaders();
@@ -723,13 +732,15 @@ class DailyService {
         'gameName': gameName,
       });
 
+      debugPrint(
+          '🚀 [DailyService] POST task-progress: $url | body: $body');
       final response = await http
           .post(url, headers: headers, body: body)
           .timeout(const Duration(seconds: 6));
 
+      debugPrint(
+          '📡 [DailyService] task-progress response: ${response.statusCode} | ${response.body}');
       if (response.statusCode == 200) {
-        await _dequeuePendingTaskProgress(
-            prefs, userId, todayStr, taskKey, increment);
         backendResult = json.decode(response.body);
         if (backendResult != null && backendResult['data'] != null) {
           final data = backendResult['data'] as Map<String, dynamic>;
@@ -739,7 +750,8 @@ class DailyService {
         }
       }
     } catch (e) {
-      debugPrint('DailyService: updateTaskProgress backend error: $e');
+      debugPrint(
+          '⚠️ [DailyService] updateTaskProgress backend error (not re-queued to prevent double-count): $e');
     } finally {
       _inFlightTaskKeys.remove(taskKey);
     }
@@ -817,6 +829,14 @@ class DailyService {
 
   /// Show TopTaskSnackBar after an Ad completes if the task reached its target and hasn't been notified yet.
   Future<void> notifyIfCompleted(String taskKey) async {
+    // Skip daily task progress completely when offline
+    final isOnline = await hasInternetConnection();
+    if (!isOnline) {
+      debugPrint(
+          '📴 [DailyService] Offline: skipping task progress for $taskKey');
+      return;
+    }
+
     final match = defaultDailyTasks.firstWhere(
       (t) => t['taskKey'] == taskKey,
       orElse: () => <String, dynamic>{},
@@ -951,31 +971,9 @@ class DailyService {
       };
     }
 
-    // Local Fallback (ONLY for today's tasks on network exception when not already claimed)
-    final bool stillClaimed =
-        prefs.getBool('task_claimed_${userId}_${claimDateKey}_$taskKey') ??
-            false;
-    if (stillClaimed) {
-      return {
-        'success': false,
-        'message': 'Task reward already claimed today!',
-      };
-    }
-
-    await prefs.setBool(
-        'task_claimed_${userId}_${claimDateKey}_$taskKey', true);
-    final currentCoins = prefs.getInt('user_coins') ?? 0;
-    await prefs.setInt('user_coins', currentCoins + coins);
-
     return {
-      'success': true,
-      'message': '🎉 Task reward claimed!',
-      'data': {
-        'taskKey': taskKey,
-        'coinsAwarded': coins,
-        'newWalletBalance': currentCoins + coins,
-        'isClaimed': true,
-      },
+      'success': false,
+      'message': 'Internet connection required to claim reward.',
     };
   }
 

@@ -15,6 +15,7 @@ import 'package:word_puzzle/widget/app_3d_button.dart';
 import 'package:word_puzzle/widget/coin_container.dart';
 import 'package:word_puzzle/widget/coin_service.dart';
 import 'package:word_puzzle/widget/get_level.dart';
+import 'package:word_puzzle/widget/global_banner_ad.dart';
 import 'package:word_puzzle/widget/sound.dart';
 import 'package:word_puzzle/wordix/home_screen.dart';
 import 'package:word_puzzle/crossword/crossword_splash.dart';
@@ -23,6 +24,8 @@ import 'package:word_puzzle/crossword/crossword_level_service.dart';
 import 'package:word_puzzle/widget/coin_grant_dialog.dart';
 import 'package:word_puzzle/widget/top_task_snackbar.dart';
 import 'package:word_puzzle/services/daily_service.dart';
+import 'package:word_puzzle/services/live_socket_service.dart';
+import 'package:word_puzzle/widget/base_url.dart';
 import 'package:word_puzzle/view/daily_rewards_tasks_screen.dart';
 import 'package:word_puzzle/scramble/scramble_splash.dart';
 import 'package:word_puzzle/scramble/scramble_logo.dart';
@@ -122,10 +125,10 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
       imagePath: 'assets/icon/icon3.png',
       fallbackIcon: Icons.spellcheck_rounded,
       tags: [
-        '🔤 Word Search',
-        '🏆 100+ Levels',
+        '🔤 Grid Play',
+        '🏆 100+ Lvls',
         '🪙 Win Coins',
-        '⏱️ Timed Mode'
+        '⏱️ Time Mode'
       ],
       quickStats: {
         'TYPE': 'Grid Search',
@@ -164,10 +167,10 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
       imagePath: null,
       fallbackIcon: Icons.grid_4x4_rounded,
       tags: [
-        '🧩 Crossword Grid',
-        '🍃 Nature Theme',
-        '🔄 Letter Wheel',
-        '🏆 Level Voyage'
+        '🧩 Grid Game',
+        '🍃 Tree Vibe',
+        '🔄 Word Ring',
+        '🏆 Win Coins'
       ],
       quickStats: {
         'TYPE': 'Word Connect',
@@ -206,10 +209,10 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
       imagePath: null,
       fallbackIcon: Icons.extension_rounded,
       tags: [
-        '🐱 Kitty Theme',
-        '🔠 100+ Levels',
-        '🧩 Tile Stacks',
-        '🌟 Clue Solves'
+        '🐱 Cute Mode',
+        '🔠 100+ Lvls',
+        '🧩 Tile Swap',
+        '🌟 Clue Help'
       ],
       quickStats: {
         'TYPE': 'Tile Jumble',
@@ -248,10 +251,10 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
       imagePath: null,
       fallbackIcon: Icons.air_rounded,
       tags: [
-        '🎈 5 Balloon Lives',
-        '👦 Save The Buddy',
-        '🔠 12 Letter Tiles',
-        '🏆 100+ Levels'
+        '🎈 Five Life',
+        '👦 Save Kids',
+        '🔠 Tile Deck',
+        '🏆 100+ Lvls'
       ],
       quickStats: {
         'TYPE': 'Word Guess',
@@ -305,6 +308,7 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
     _loadUser();
     _loadSoundSetting();
     _loadAppVersion();
+    LiveSocketService.connectFromPrefs(LURL);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (mounted) {
@@ -316,15 +320,14 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
         DailyService().getDailyStatus();
 
         if (widget.coinadd) {
-          // Credit welcome bonus immediately before delay/overlay so early app close never loses coins
+          // Backend already credits 50 welcome coins; only show reward dialog + confetti visually
           setState(() {
             _pendingVisualCoins += 50;
           });
-          await Provider.of<CoinProvider>(context, listen: false)
-              .creditCoinsLocally(50);
 
           await Future.delayed(const Duration(milliseconds: 500));
           if (mounted) {
+            _confettiController.play();
             _addCoins(50, 'Welcome Reward', alreadyCredited: true);
           }
         }
@@ -731,6 +734,7 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
           onPressed: () async {
             AudioHelper().playButtonSound();
             final prefs = await SharedPreferences.getInstance();
+            LiveSocketService.disconnect(prefs.getString('user_id'));
 
             // Preserve sound & locale on logout
             final soundOn = prefs.getBool('sound_on');
@@ -1153,6 +1157,11 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
 
                     // Quick Switch Tabs (mobile carousel only)
                     _buildGameQuickTabs(),
+
+                    const SizedBox(height: 8),
+
+                    // Banner Ad between Tabs & Carousel
+                    const GlobalBannerAd(),
                   ],
 
                   const SizedBox(height: 12),
@@ -2038,12 +2047,12 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                 ),
 
                 Padding(
-                  padding: EdgeInsets.all(isCompact ? 14 : 20),
+                  padding: EdgeInsets.all(isCompact ? 12 : 16),
                   child: LayoutBuilder(
                     builder: (context, cardConstraints) {
                       final bool isShortCard =
-                          isCompact || cardConstraints.maxHeight < 420;
-                      final double heroSize = isShortCard ? 102 : 140;
+                          isCompact || cardConstraints.maxHeight < 460;
+                      final double heroSize = isShortCard ? 88 : 130;
 
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2055,7 +2064,7 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                               Flexible(
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 4),
+                                      horizontal: 10, vertical: 3),
                                   decoration: BoxDecoration(
                                     color:
                                         Colors.black.withValues(alpha: 0.25),
@@ -2117,10 +2126,10 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                               game.title,
                               maxLines: 1,
                               style: GoogleFonts.outfit(
-                                fontSize: isShortCard ? 21 : 26,
+                                fontSize: isShortCard ? 20 : 24,
                                 fontWeight: FontWeight.w900,
                                 color: Colors.white,
-                                letterSpacing: 1.1,
+                                letterSpacing: 1.0,
                                 shadows: [
                                   Shadow(
                                     color: Colors.black.withValues(alpha: 0.5),
@@ -2131,50 +2140,63 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                               ),
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           Text(
                             game.subtitle,
-                            maxLines: 2,
+                            maxLines: isShortCard ? 1 : 2,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.outfit(
-                              fontSize: isShortCard ? 11 : 12,
+                              fontSize: isShortCard ? 10.5 : 11.5,
                               color: Colors.white.withValues(alpha: 0.8),
-                              height: 1.25,
+                              height: 1.2,
                             ),
                           ),
 
-                          SizedBox(height: isShortCard ? 8 : 12),
+                          SizedBox(height: isShortCard ? 6 : 10),
 
-                          // Feature Chips
-                          Wrap(
-                            spacing: 5,
-                            runSpacing: 5,
-                            children: game.tags.map((tag) {
-                              return Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: isShortCard ? 6 : 8,
-                                  vertical: isShortCard ? 2.5 : 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
+                          // Feature Chips (equal fixed width across all games & emojis)
+                          Row(
+                            children: [
+                              for (int ti = 0;
+                                  ti < game.tags.take(3).length;
+                                  ti++) ...[
+                                if (ti > 0) const SizedBox(width: 5),
+                                Expanded(
+                                  child: Container(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: isShortCard ? 4 : 6,
+                                      vertical: isShortCard ? 2.5 : 3,
+                                    ),
+                                    decoration: BoxDecoration(
                                       color:
-                                          Colors.white.withValues(alpha: 0.15)),
-                                ),
-                                child: Text(
-                                  tag,
-                                  style: GoogleFonts.outfit(
-                                    fontSize: isShortCard ? 9 : 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white,
+                                          Colors.white.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.15),
+                                      ),
+                                    ),
+                                    child: Center(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          game.tags[ti],
+                                          maxLines: 1,
+                                          style: GoogleFonts.outfit(
+                                            fontSize: isShortCard ? 9 : 9.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              );
-                            }).toList(),
+                              ],
+                            ],
                           ),
 
-                          SizedBox(height: isShortCard ? 12 : 16),
+                          SizedBox(height: isShortCard ? 8 : 12),
 
                           // Primary 3D Tactile Interactive Button
                           App3DButton(
@@ -2199,9 +2221,9 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                             iconColor: game.isPlayable
                                 ? game.buttonTextColor
                                 : Colors.white,
-                            height: isShortCard ? 44 : 52,
-                            depth: isShortCard ? 4.0 : 4.5,
-                            borderRadius: isShortCard ? 22.0 : 26.0,
+                            height: isShortCard ? 42 : 48,
+                            depth: isShortCard ? 3.5 : 4.0,
+                            borderRadius: isShortCard ? 21.0 : 24.0,
                             width: double.infinity,
                             onPressed: () {
                               if (_currentPage != index) {

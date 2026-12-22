@@ -106,9 +106,10 @@ class _LoginScreenState extends State<LoginScreen> {
       print(
           'Email Login Status: ${response.statusCode} | Body: ${response.body}');
 
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final json = jsonDecode(response.body);
         final token = json['token'];
+        final bool isNewUser = json['newUser'] == true;
         String? userId;
         if (json['user'] != null) {
           userId = json['user']['_id']?.toString() ??
@@ -120,6 +121,7 @@ class _LoginScreenState extends State<LoginScreen> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('auth_token', token);
         await prefs.setBool('terms_accepted', true);
+        await prefs.setBool('terms_conditions_accepted', true);
         await prefs.remove('terms_policy_type');
         await prefs.setString('email', email.trim().toLowerCase());
         if (userId != null && userId.isNotEmpty) {
@@ -139,8 +141,6 @@ class _LoginScreenState extends State<LoginScreen> {
               Provider.of<CoinProvider>(context, listen: false);
           if (loginCoins != null) {
             await coinProvider.setCoins(loginCoins);
-          } else {
-            await coinProvider.setCoins(0);
           }
           final gameLevelProvider =
               Provider.of<GameLevelProvider>(context, listen: false);
@@ -158,7 +158,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(
-                builder: (context) => const GameSelectionScreen()),
+                builder: (context) => GameSelectionScreen(coinadd: isNewUser)),
             (route) => false,
           );
         }
@@ -204,9 +204,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
       print('Status google page: ${response.statusCode} | Body: ${response.body}');
 
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final json = jsonDecode(response.body);
         final token = json['token'];
+        final bool isNewUser = json['newUser'] == true;
         String? userId;
         if (json['user'] != null) {
           userId = json['user']['_id']?.toString() ??
@@ -219,6 +220,7 @@ class _LoginScreenState extends State<LoginScreen> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('auth_token', token);
         await prefs.setBool('terms_accepted', true);
+        await prefs.setBool('terms_conditions_accepted', true);
         await prefs.remove('terms_policy_type');
         await prefs.setString('email', email.trim().toLowerCase());
         if (userId.isNotEmpty) {
@@ -237,8 +239,6 @@ class _LoginScreenState extends State<LoginScreen> {
               Provider.of<CoinProvider>(context, listen: false);
           if (loginCoins != null) {
             await coinProvider.setCoins(loginCoins);
-          } else {
-            await coinProvider.setCoins(0);
           }
           final gameLevelProvider =
               Provider.of<GameLevelProvider>(context, listen: false);
@@ -256,7 +256,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(
-                builder: (context) => const GameSelectionScreen()),
+                builder: (context) => GameSelectionScreen(coinadd: isNewUser)),
             (route) => false,
           );
         }
@@ -490,23 +490,39 @@ class _LoginScreenState extends State<LoginScreen> {
                                       const SizedBox(height: 26),
 
                                       // 3D Login Button
-                                      App3DButton(
-                                        text: 'LOGIN',
-                                        icon: Icons.login_rounded,
-                                        height: 52,
-                                        fontSize: 16,
-                                        borderRadius: 26.0,
-                                        width: double.infinity,
-                                        isLoading: isLoading,
-                                        gradientColors: const [
-                                          Color(0xFF00E5FF),
-                                          Color(0xFF0091EA)
-                                        ],
-                                        shadowColor: const Color(0xFF01579B),
-                                        glowColor: const Color(0xFF00E5FF),
-                                        textColor: const Color(0xFF021B2D),
-                                        iconColor: const Color(0xFF021B2D),
-                                        onPressed: () => checkInternetAndProceed(context, _handleEmailSignIn),
+                                      Center(
+                                        child: SizedBox(
+                                          width: 260,
+                                          height: 57,
+                                          child: isLoading
+                                              ? const Center(
+                                                  child: SizedBox(
+                                                    width: 26,
+                                                    height: 26,
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 2.8,
+                                                      color: Color(0xFF00E5FF),
+                                                    ),
+                                                  ),
+                                                )
+                                              : App3DButton(
+                                                  text: 'LOGIN',
+                                                  icon: Icons.login_rounded,
+                                                  height: 57,
+                                                  fontSize: 16,
+                                                  borderRadius: 28.5,
+                                                  width: 260,
+                                                  gradientColors: const [
+                                                    Color(0xFF00E5FF),
+                                                    Color(0xFF0091EA)
+                                                  ],
+                                                  shadowColor: const Color(0xFF01579B),
+                                                  glowColor: const Color(0xFF00E5FF),
+                                                  textColor: const Color(0xFF021B2D),
+                                                  iconColor: const Color(0xFF021B2D),
+                                                  onPressed: () => checkInternetAndProceed(context, _handleEmailSignIn),
+                                                ),
+                                        ),
                                       ),
 
                                       const SizedBox(height: 22),
@@ -548,42 +564,58 @@ class _LoginScreenState extends State<LoginScreen> {
                                       const SizedBox(height: 22),
 
                                       // 3D Google Sign-In Button
-                                      App3DButton(
-                                        height: 52,
-                                        borderRadius: 26.0,
-                                        width: double.infinity,
-                                        depth: 4.5,
-                                        gradientColors: const [
-                                          Color(0xFFFFFFFF),
-                                          Color(0xFFECEFF1)
-                                        ],
-                                        shadowColor: const Color(0xFF90A4AE),
-                                        glowColor: Colors.white,
-                                        isLoading: googleLoading,
-                                        onPressed: googleLoading ? null : () => checkInternetAndProceed(context, _handleGoogleSignIn),
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Image.asset(
-                                                'assets/google_logo.png',
-                                                width: 22,
-                                                height: 22,
-                                              ),
-                                              const SizedBox(width: 12),
-                                              const Text(
-                                                'Login with Google',
-                                                style: TextStyle(
-                                                  color: Color(0xFF263238),
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w800,
-                                                  letterSpacing: 0.3,
+                                      Center(
+                                        child: SizedBox(
+                                          width: 260,
+                                          height: 57,
+                                          child: googleLoading
+                                              ? const Center(
+                                                  child: SizedBox(
+                                                    width: 26,
+                                                    height: 26,
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 2.8,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                )
+                                              : App3DButton(
+                                                  height: 57,
+                                                  borderRadius: 28.5,
+                                                  width: 260,
+                                                  depth: 4.5,
+                                                  gradientColors: const [
+                                                    Color(0xFFFFFFFF),
+                                                    Color(0xFFECEFF1)
+                                                  ],
+                                                  shadowColor: const Color(0xFF90A4AE),
+                                                  glowColor: Colors.white,
+                                                  onPressed: () => checkInternetAndProceed(context, _handleGoogleSignIn),
+                                                  child: FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    child: Row(
+                                                      mainAxisAlignment:
+                                                          MainAxisAlignment.center,
+                                                      children: [
+                                                        Image.asset(
+                                                          'assets/google_logo.png',
+                                                          width: 22,
+                                                          height: 22,
+                                                        ),
+                                                        const SizedBox(width: 12),
+                                                        const Text(
+                                                          'Login with Google',
+                                                          style: TextStyle(
+                                                            color: Color(0xFF263238),
+                                                            fontSize: 15,
+                                                            fontWeight: FontWeight.w800,
+                                                            letterSpacing: 0.3,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
                                                 ),
-                                              ),
-                                            ],
-                                          ),
                                         ),
                                       ),
 

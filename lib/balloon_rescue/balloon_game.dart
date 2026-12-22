@@ -11,6 +11,7 @@ import 'package:word_puzzle/db/prefs.dart';
 import 'package:word_puzzle/services/daily_service.dart';
 import 'package:word_puzzle/view/ad_show.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
+import 'package:word_puzzle/widget/checkinternet.dart';
 import 'package:word_puzzle/widget/coin_container.dart';
 import 'package:word_puzzle/widget/coin_service.dart';
 import 'package:word_puzzle/widget/hint_button.dart';
@@ -341,7 +342,7 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
     }
   }
 
-  void _handleVictory() {
+  Future<void> _handleVictory() async {
     _isGameOver = true;
     _dangerPulseController.stop();
     _dangerPulseController.reset();
@@ -356,20 +357,29 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
     AudioHelper().playBalloonTakeoff();
     HapticFeedback.heavyImpact();
 
+    final bool isOnline = await hasInternetConnection();
+    final int rewardCoins = isOnline ? 3 : 0;
+
     // Credit coins and save level immediately before delay/Ad so early exit never loses progress
     if (mounted) {
-      setState(() => _pendingVisualCoins = 3);
+      setState(() => _pendingVisualCoins = rewardCoins);
     }
-    Provider.of<CoinProvider>(context, listen: false)
-        .addCoins(3, isWinner: false, instant: true);
+    if (isOnline) {
+      Provider.of<CoinProvider>(context, listen: false)
+          .addCoins(3, isWinner: false, instant: true);
+      DailyService().updateTaskProgress(
+        taskKey: 'win_balloon',
+        gameName: 'balloon',
+        showSnackbar: false,
+      );
+    } else {
+      Fluttertoast.showToast(
+        msg: "Offline mode: No coins or daily progress earned.",
+      );
+    }
     final stars =
         _balloonsRemaining >= 4 ? 3 : (_balloonsRemaining >= 2 ? 2 : 1);
     BalloonLevelService.completeLevel(widget.level, stars: stars);
-    DailyService().updateTaskProgress(
-      taskKey: 'win_balloon',
-      gameName: 'balloon',
-      showSnackbar: false,
-    );
 
     // 1400ms delay: Boy waves happily, shoots UP into the stratosphere, confetti rains!
     Future.delayed(const Duration(milliseconds: 1400), () {
@@ -381,7 +391,9 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
             isRewardAd: false,
             onAdComplete: () {
               if (!mounted) return;
-              DailyService().notifyIfCompleted('win_balloon');
+              if (isOnline) {
+                DailyService().notifyIfCompleted('win_balloon');
+              }
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(

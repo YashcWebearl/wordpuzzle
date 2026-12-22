@@ -7,7 +7,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
-import 'package:word_puzzle/view/terms_policy_screen.dart';
+import 'package:word_puzzle/view/game_selection_screen.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
 import 'package:word_puzzle/widget/bg_container.dart';
 import 'package:word_puzzle/widget/checkinternet.dart';
@@ -60,24 +60,75 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       await _googleSignIn.signOut();
       final account = await _googleSignIn.signIn();
       if (account != null) {
-        if (mounted) {
-          Navigator.pushAndRemoveUntil(
-            context,
-            MaterialPageRoute(
-              builder: (context) => TermsAndPolicyScreen(
-                policyType: 'terms_conditions',
-                isRegistration: true,
-                pendingRegistration: {
-                  'registeredID': account.id,
-                  'email': account.email,
-                  'gameName': "Wordix",
-                  'userName': account.displayName ?? 'User',
-                  'photo': account.photoUrl ?? '',
-                },
+        final uri = Uri.parse('$LURL/api/user/google');
+        final payload = {
+          'registeredID': account.id,
+          'email': account.email,
+          'gameName': "Wordix",
+          'userName': account.displayName ?? 'User',
+          'photo': account.photoUrl ?? '',
+        };
+        print('🌐 [Registration] URL: $uri');
+        print('📦 [Registration] Payload: ${jsonEncode(payload)}');
+
+        final response = await http.post(
+          uri,
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode(payload),
+        );
+
+        print('📡 [Registration] Status Code: ${response.statusCode}');
+        print('📄 [Registration] Response Body: ${response.body}');
+
+        if (response.statusCode == 200 || response.statusCode == 201) {
+          final jsonResponse = jsonDecode(response.body);
+          final String token = jsonResponse['token']?.toString() ?? '';
+          final bool isNewUser = jsonResponse['newUser'] == true;
+          print('🔑 [Registration] Token: $token | newUser: $isNewUser');
+
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('auth_token', token);
+          await prefs.setString('email', account.email.trim().toLowerCase());
+          await prefs.setString('user_id', account.id);
+          await prefs.setBool('terms_accepted', true);
+          await prefs.setBool('terms_conditions_accepted', true);
+          await prefs.remove('terms_policy_type');
+
+          if (mounted) {
+            final coinProvider =
+                Provider.of<CoinProvider>(context, listen: false);
+            await coinProvider.fetchCoinsFromBackend();
+
+            final gameLevelProvider =
+                Provider.of<GameLevelProvider>(context, listen: false);
+            await Future.wait([
+              gameLevelProvider.refresh(),
+              CrosswordLevelService.fetchLevel(),
+              ScrambleLevelService.fetchLevel(),
+              BalloonLevelService.fetchLevel(),
+            ]);
+          }
+
+          if (mounted) {
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(
+                builder: (context) => GameSelectionScreen(coinadd: isNewUser),
               ),
-            ),
-            (Route<dynamic> route) => false,
-          );
+              (Route<dynamic> route) => false,
+            );
+          }
+        } else {
+          String errorMsg = "Registration failed. Please try again.";
+          try {
+            final jsonResponse = jsonDecode(response.body);
+            if (jsonResponse['message'] != null) {
+              errorMsg = jsonResponse['message'].toString();
+            }
+          } catch (_) {}
+          Fluttertoast.showToast(msg: errorMsg);
         }
       }
     } on PlatformException catch (e) {
@@ -137,19 +188,17 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
         if (mounted) {
           final coinProvider =
               Provider.of<CoinProvider>(context, listen: false);
-          await coinProvider.setCoins(0);
+          await coinProvider.fetchCoinsFromBackend();
         }
 
         if (mounted) {
-          await prefs.setBool('terms_accepted', false);
-          await prefs.setString('terms_policy_type', 'terms_conditions');
+          await prefs.setBool('terms_accepted', true);
+          await prefs.setBool('terms_conditions_accepted', true);
+          await prefs.remove('terms_policy_type');
           Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(
-                builder: (context) => const TermsAndPolicyScreen(
-                      policyType: 'terms_conditions',
-                      isRegistration: true,
-                    )),
+                builder: (context) => const GameSelectionScreen(coinadd: true)),
             (Route<dynamic> route) => false,
           );
         }
@@ -163,15 +212,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
             'user_id', emailController.text.trim().toLowerCase());
 
         if (mounted) {
-          await prefs.setBool('terms_accepted', false);
-          await prefs.setString('terms_policy_type', 'terms_conditions');
+          await prefs.setBool('terms_accepted', true);
+          await prefs.setBool('terms_conditions_accepted', true);
+          await prefs.remove('terms_policy_type');
           Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(
-                builder: (context) => const TermsAndPolicyScreen(
-                      policyType: 'terms_conditions',
-                      isRegistration: true,
-                    )),
+                builder: (context) => const GameSelectionScreen(coinadd: true)),
             (Route<dynamic> route) => false,
           );
         }
@@ -405,23 +452,39 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                                       const SizedBox(height: 26),
 
                                       // 3D Register Button
-                                      App3DButton(
-                                        text: 'REGISTER',
-                                        icon: Icons.app_registration_rounded,
-                                        height: 52,
-                                        fontSize: 16,
-                                        borderRadius: 26.0,
-                                        width: double.infinity,
-                                        isLoading: isLoading,
-                                        gradientColors: const [
-                                          Color(0xFF00E676),
-                                          Color(0xFF00B0FF)
-                                        ],
-                                        shadowColor: const Color(0xFF00796B),
-                                        glowColor: const Color(0xFF00E676),
-                                        textColor: const Color(0xFF041C2C),
-                                        iconColor: const Color(0xFF041C2C),
-                                        onPressed: () => checkInternetAndProceed(context, _handleCustomRegister),
+                                      Center(
+                                        child: SizedBox(
+                                          width: 260,
+                                          height: 57,
+                                          child: isLoading
+                                              ? const Center(
+                                                  child: SizedBox(
+                                                    width: 26,
+                                                    height: 26,
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 2.8,
+                                                      color: Color(0xFF00E676),
+                                                    ),
+                                                  ),
+                                                )
+                                              : App3DButton(
+                                                  text: 'REGISTER',
+                                                  icon: Icons.app_registration_rounded,
+                                                  height: 57,
+                                                  fontSize: 16,
+                                                  borderRadius: 28.5,
+                                                  width: 260,
+                                                  gradientColors: const [
+                                                    Color(0xFF00E676),
+                                                    Color(0xFF00B0FF)
+                                                  ],
+                                                  shadowColor: const Color(0xFF00796B),
+                                                  glowColor: const Color(0xFF00E676),
+                                                  textColor: const Color(0xFF041C2C),
+                                                  iconColor: const Color(0xFF041C2C),
+                                                  onPressed: () => checkInternetAndProceed(context, _handleCustomRegister),
+                                                ),
+                                        ),
                                       ),
 
                                       const SizedBox(height: 20),
@@ -463,42 +526,58 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                                       const SizedBox(height: 20),
 
                                       // 3D Google Sign-Up Button
-                                      App3DButton(
-                                        height: 52,
-                                        borderRadius: 26.0,
-                                        width: double.infinity,
-                                        depth: 4.5,
-                                        gradientColors: const [
-                                          Color(0xFFFFFFFF),
-                                          Color(0xFFECEFF1)
-                                        ],
-                                        shadowColor: const Color(0xFF90A4AE),
-                                        glowColor: Colors.white,
-                                        isLoading: _isLoading,
-                                        onPressed: _isLoading ? null : () => checkInternetAndProceed(context, _handleSignUp),
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Image.asset(
-                                                'assets/google_logo.png',
-                                                width: 22,
-                                                height: 22,
-                                              ),
-                                              const SizedBox(width: 12),
-                                              const Text(
-                                                'Register with Google',
-                                                style: TextStyle(
-                                                  color: Color(0xFF263238),
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w800,
-                                                  letterSpacing: 0.3,
+                                      Center(
+                                        child: SizedBox(
+                                          width: 260,
+                                          height: 57,
+                                          child: _isLoading
+                                              ? const Center(
+                                                  child: SizedBox(
+                                                    width: 26,
+                                                    height: 26,
+                                                    child: CircularProgressIndicator(
+                                                      strokeWidth: 2.8,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                )
+                                              : App3DButton(
+                                                  height: 57,
+                                                  borderRadius: 28.5,
+                                                  width: 260,
+                                                  depth: 4.5,
+                                                  gradientColors: const [
+                                                    Color(0xFFFFFFFF),
+                                                    Color(0xFFECEFF1)
+                                                  ],
+                                                  shadowColor: const Color(0xFF90A4AE),
+                                                  glowColor: Colors.white,
+                                                  onPressed: () => checkInternetAndProceed(context, _handleSignUp),
+                                                  child: FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    child: Row(
+                                                      mainAxisAlignment:
+                                                          MainAxisAlignment.center,
+                                                      children: [
+                                                        Image.asset(
+                                                          'assets/google_logo.png',
+                                                          width: 22,
+                                                          height: 22,
+                                                        ),
+                                                        const SizedBox(width: 12),
+                                                        const Text(
+                                                          'Register with Google',
+                                                          style: TextStyle(
+                                                            color: Color(0xFF263238),
+                                                            fontSize: 15,
+                                                            fontWeight: FontWeight.w800,
+                                                            letterSpacing: 0.3,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
                                                 ),
-                                              ),
-                                            ],
-                                          ),
                                         ),
                                       ),
 

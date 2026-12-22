@@ -13,6 +13,7 @@ import 'package:word_puzzle/view/splash_page.dart';
 import 'package:word_puzzle/view/terms_policy_screen.dart';
 import 'package:word_puzzle/widget/coin_service.dart';
 import 'package:word_puzzle/widget/get_level.dart';
+import 'package:word_puzzle/widget/global_banner_ad.dart';
 import 'package:word_puzzle/widget/sound.dart';
 import 'package:word_puzzle/widget/top_task_snackbar.dart';
 
@@ -117,7 +118,7 @@ class _WordSearchAppState extends State<WordSearchApp> {
             final mediaQuery = MediaQuery.of(context);
             final clampedScaler = mediaQuery.textScaler.clamp(
               minScaleFactor: 0.85,
-              maxScaleFactor: 1.05,
+              maxScaleFactor: 1.0,
             );
             return MediaQuery(
               data: mediaQuery.copyWith(textScaler: clampedScaler),
@@ -126,7 +127,12 @@ class _WordSearchAppState extends State<WordSearchApp> {
                 child: SafeArea(
                   top: false,
                   bottom: true,
-                  child: child ?? const SizedBox.shrink(),
+                  child: Column(
+                    children: [
+                      Expanded(child: child ?? const SizedBox.shrink()),
+                      const GlobalBannerAd(),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -198,6 +204,7 @@ class _AppScrollBehavior extends MaterialScrollBehavior {
 // import 'package:word_puzzle/view/welcome_screen.dart';
 // import 'package:word_puzzle/widget/coin_service.dart';
 // import 'package:word_puzzle/widget/get_level.dart';
+// import 'package:word_puzzle/widget/global_banner_ad.dart';
 // import 'package:word_puzzle/widget/sound.dart';
 //
 // // Future<void> main() async {

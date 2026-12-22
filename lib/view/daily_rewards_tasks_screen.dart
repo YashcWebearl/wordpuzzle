@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:word_puzzle/crossword/crossword_splash.dart';
 import 'package:word_puzzle/scramble/scramble_home.dart';
 import 'package:word_puzzle/balloon_rescue/balloon_home.dart';
 import 'package:word_puzzle/services/daily_service.dart';
+import 'package:word_puzzle/services/live_socket_service.dart';
 import 'package:word_puzzle/view/ad_show.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
 import 'package:word_puzzle/widget/checkinternet.dart';
@@ -424,9 +426,17 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     },
   ];
 
+  StreamSubscription<Map<String, dynamic>>? _walletSub;
+  StreamSubscription<Map<String, dynamic>>? _streakSub;
+  StreamSubscription<Map<String, dynamic>>? _taskProgressSub;
+  StreamSubscription<Map<String, dynamic>>? _taskClaimedSub;
+  StreamSubscription<Map<String, dynamic>>? _spinResultSub;
+  StreamSubscription<void>? _reconnectedSub;
+
   @override
   void initState() {
     super.initState();
+    _initLiveSocketListeners();
     _tabController = TabController(
       length: 3,
       vsync: this,
@@ -674,9 +684,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       final backendHasFreeSpin = (statusRes?['hasFreeSpin'] as bool?) ??
           (statusRes?['data']?['hasFreeSpin'] as bool?);
 
-      final userId = prefs.getString('user_id') ??
-          prefs.getString('userId') ??
-          'guest';
+      final userId =
+          prefs.getString('user_id') ?? prefs.getString('userId') ?? 'guest';
       final lastSpinDate = prefs.getString('daily_last_spin_date_$userId') ??
           prefs.getString('daily_last_spin_date');
 
@@ -758,8 +767,111 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
     });
   }
 
+  void _initLiveSocketListeners() {
+    _walletSub = LiveSocketService.walletUpdatedStream.listen((data) {
+      if (!mounted) return;
+      final coins = data['coins'];
+      if (coins is num) {
+        Provider.of<CoinProvider>(context, listen: false)
+            .setCoins(coins.toInt());
+      }
+    });
+
+    _streakSub = LiveSocketService.streakClaimedStream.listen((data) {
+      if (!mounted) return;
+      setState(() {
+        final day = data['day'];
+        if (day is num && !_claimedDays.contains(day.toInt())) {
+          _claimedDays.add(day.toInt());
+          _claimedDays.sort();
+        }
+        if (data['claimedDays'] is List) {
+          for (final d in data['claimedDays'] as List) {
+            if (d is num && !_claimedDays.contains(d.toInt())) {
+              _claimedDays.add(d.toInt());
+            }
+          }
+          _claimedDays.sort();
+        }
+        if (data['isTodayClaimed'] is bool) {
+          _isTodayClaimed = data['isTodayClaimed'] as bool;
+        } else {
+          _isTodayClaimed = true;
+        }
+      });
+    });
+
+    _taskProgressSub = LiveSocketService.taskProgressStream.listen((data) {
+      if (!mounted) return;
+      final taskKey = data['taskKey']?.toString();
+      if (taskKey == null || taskKey.isEmpty) return;
+      setState(() {
+        for (final task in _dailyTasks) {
+          if (task['taskKey'] == taskKey) {
+            if (data['progress'] is num) {
+              task['progress'] = (data['progress'] as num).toInt();
+            }
+            if (data['total'] is num) {
+              task['total'] = (data['total'] as num).toInt();
+            }
+            if (data['isCompleted'] is bool) {
+              task['isCompleted'] = data['isCompleted'] as bool;
+            }
+          }
+        }
+      });
+    });
+
+    _spinResultSub = LiveSocketService.spinResultStream.listen((data) {
+      if (!mounted) return;
+      final balance = data['newWalletBalance'];
+      if (balance is num) {
+        Provider.of<CoinProvider>(context, listen: false)
+            .setCoins(balance.toInt());
+      }
+    });
+
+    _taskClaimedSub = LiveSocketService.taskClaimedStream.listen((data) {
+      if (!mounted) return;
+      final balance = data['newWalletBalance'];
+      if (balance is num) {
+        Provider.of<CoinProvider>(context, listen: false)
+            .setCoins(balance.toInt());
+      }
+      final taskKey = data['taskKey']?.toString();
+      final dateString = data['dateString']?.toString();
+      setState(() {
+        if (taskKey != null && dateString != null && dateString.isNotEmpty) {
+          _unclaimedPreviousTasks.removeWhere((item) =>
+              item['taskKey'] == taskKey && item['dateString'] == dateString);
+        }
+        if (taskKey != null) {
+          for (final task in _dailyTasks) {
+            if (task['taskKey'] == taskKey) {
+              task['isClaimed'] = true;
+              task['isCompleted'] = true;
+            }
+          }
+        }
+      });
+    });
+
+    _reconnectedSub = LiveSocketService.reconnectedStream.listen((_) {
+      if (!mounted) return;
+      _loadData();
+      _checkFreeSpinStatus();
+      Provider.of<CoinProvider>(context, listen: false).fetchCoinsFromBackend();
+    });
+  }
+
   @override
   void dispose() {
+    _walletSub?.cancel();
+    _streakSub?.cancel();
+    _taskProgressSub?.cancel();
+    _taskClaimedSub?.cancel();
+    _spinResultSub?.cancel();
+    _reconnectedSub?.cancel();
     _fastSpinController.dispose();
     _flapperController.dispose();
     _tabController.dispose();
@@ -919,7 +1031,12 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
           setState(() {
             task['isClaimed'] = true;
           });
-          await _creditRewardImmediately(actualCoins);
+          if (newBalance != null) {
+            await Provider.of<CoinProvider>(context, listen: false)
+                .setCoins(newBalance);
+          } else {
+            await _creditRewardImmediately(actualCoins);
+          }
           await _setPendingDailySync(false);
 
           // Show unified reward dialog with COLLECT button and flying coins animation
@@ -1018,7 +1135,12 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
             _unclaimedPreviousTasks
                 .removeWhere((t) => _previousTaskLockId(t) == lockId);
           });
-          await _creditRewardImmediately(actualCoins);
+          if (newBalance != null) {
+            await Provider.of<CoinProvider>(context, listen: false)
+                .setCoins(newBalance);
+          } else {
+            await _creditRewardImmediately(actualCoins);
+          }
           await _setPendingDailySync(false);
 
           await _coinGrantKey.currentState?.showReward(
@@ -1040,6 +1162,18 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
               _unclaimedPreviousTasks
                   .removeWhere((t) => _previousTaskLockId(t) == lockId);
             });
+            await Provider.of<CoinProvider>(context, listen: false)
+                .fetchCoinsFromBackend();
+            await _coinGrantKey.currentState?.showReward(
+              coins: rewardCoins,
+              source: 'Missed Bounty',
+              title: "BOUNTY CLAIMED!",
+              subtitle:
+                  "${task['title'] ?? taskKey}: +$rewardCoins Coins added!",
+              alreadyCredited: true,
+              onCoinsDelivered: _revealPendingReward,
+            );
+            await _revealPendingReward();
           }
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -1397,9 +1531,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
       final localTodayStr =
           '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final dateToSave = _serverSpinDate ?? localTodayStr;
-      final userId = prefs.getString('user_id') ??
-          prefs.getString('userId') ??
-          'guest';
+      final userId =
+          prefs.getString('user_id') ?? prefs.getString('userId') ?? 'guest';
       await prefs.setString('daily_last_spin_date_$userId', dateToSave);
       await prefs.setString('daily_last_spin_date', dateToSave);
       debugPrint(
@@ -1635,8 +1768,30 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                               ? const NeverScrollableScrollPhysics()
                               : const BouncingScrollPhysics(),
                           children: [
-                            _buildStreakRewardsTab(),
-                            _buildDailyTasksTab(),
+                            RefreshIndicator(
+                              onRefresh: () async {
+                                await _loadData();
+                                await _checkFreeSpinStatus();
+                                if (mounted) {
+                                  await Provider.of<CoinProvider>(context,
+                                          listen: false)
+                                      .fetchCoinsFromBackend();
+                                }
+                              },
+                              child: _buildStreakRewardsTab(),
+                            ),
+                            RefreshIndicator(
+                              onRefresh: () async {
+                                await _loadData();
+                                await _checkFreeSpinStatus();
+                                if (mounted) {
+                                  await Provider.of<CoinProvider>(context,
+                                          listen: false)
+                                      .fetchCoinsFromBackend();
+                                }
+                              },
+                              child: _buildDailyTasksTab(),
+                            ),
                             _buildLuckyWheelTab(),
                           ],
                         ),
@@ -2120,8 +2275,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                         fontWeight:
                             isSelected ? FontWeight.w900 : FontWeight.bold,
                         letterSpacing: isSelected ? 0.5 : 0.0,
-                        color: Color.lerp(
-                            Colors.white60, Colors.white, proximity),
+                        color:
+                            Color.lerp(Colors.white60, Colors.white, proximity),
                       ),
                     ),
                     if (badgeCount > 0) ...[
@@ -2716,8 +2871,7 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
         color: Colors.black.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color:
-              isTomorrow ? const Color(0xFF00E5FF) : const Color(0xFFFFD700),
+          color: isTomorrow ? const Color(0xFF00E5FF) : const Color(0xFFFFD700),
           width: 1.4,
         ),
       ),
@@ -2809,7 +2963,8 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                 ],
               ),
               child: Center(
-                child: Text('👑', style: TextStyle(fontSize: isNarrow ? 21 : 26)),
+                child:
+                    Text('👑', style: TextStyle(fontSize: isNarrow ? 21 : 26)),
               ),
             ),
             const SizedBox(width: 10),
@@ -3407,52 +3562,53 @@ class _DailyRewardsTasksScreenState extends State<DailyRewardsTasksScreen>
                 width: buttonWidth,
                 height: 36,
                 child: isClaimed
-                ? Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF00E676).withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                          color: const Color(0xFF00E676), width: 1.2),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Center(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'CLAIMED',
-                            style: GoogleFonts.dynaPuff(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: const Color(0xFF00E676),
+                    ? Container(
+                        decoration: BoxDecoration(
+                          color:
+                              const Color(0xFF00E676).withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                              color: const Color(0xFF00E676), width: 1.2),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'CLAIMED',
+                                style: GoogleFonts.dynaPuff(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: const Color(0xFF00E676),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  )
-                : isCompleted
-                    ? App3DButton.amber(
-                        text: 'CLAIM',
-                        width: buttonWidth,
-                        fontSize: isSmallScreen ? 10 : 10.5,
-                        height: 36,
-                        isLoading: _claimingTaskId == task['taskKey'],
-                        onPressed: (isClaimed ||
-                                _isRewardDialogActive ||
-                                _claimingTaskId != null ||
-                                _isSpinning)
-                            ? null
-                            : () => _claimTask(index),
                       )
-                    : App3DButton.cyan(
-                        text: 'GO',
-                        icon: Icons.play_arrow_rounded,
-                        width: buttonWidth,
-                        fontSize: 11,
-                        height: 36,
-                        onPressed: () => _handleTaskNavigation(task),
-                      ),
+                    : isCompleted
+                        ? App3DButton.amber(
+                            text: 'CLAIM',
+                            width: buttonWidth,
+                            fontSize: isSmallScreen ? 10 : 10.5,
+                            height: 36,
+                            isLoading: _claimingTaskId == task['taskKey'],
+                            onPressed: (isClaimed ||
+                                    _isRewardDialogActive ||
+                                    _claimingTaskId != null ||
+                                    _isSpinning)
+                                ? null
+                                : () => _claimTask(index),
+                          )
+                        : App3DButton.cyan(
+                            text: 'GO',
+                            icon: Icons.play_arrow_rounded,
+                            width: buttonWidth,
+                            fontSize: 11,
+                            height: 36,
+                            onPressed: () => _handleTaskNavigation(task),
+                          ),
               ),
             ],
           ),

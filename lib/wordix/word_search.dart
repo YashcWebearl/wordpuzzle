@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'success_screen.dart';
 import 'package:word_puzzle/db/prefs.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
+import 'package:word_puzzle/widget/checkinternet.dart';
 import 'package:word_puzzle/widget/bg_container.dart';
 import 'package:word_puzzle/widget/coin_container.dart';
 import 'package:word_puzzle/widget/coin_service.dart';
@@ -782,11 +783,6 @@ class WordSearchPageState extends State<WordSearchPage>
   }
 
   void _restartLevel() {
-    DailyService().updateTaskProgress(
-      taskKey: 'play_wordix',
-      increment: 1,
-      gameName: 'Wordix',
-    );
     _timer?.cancel();
     _hintTimer?.cancel();
     AudioHelper().stopLastSecond();
@@ -1365,18 +1361,30 @@ class WordSearchPageState extends State<WordSearchPage>
     Fluttertoast.showToast(msg: "+2 Extra Moves added!");
   }
 
-  void _showSuccessDialog() {
-    setState(() => _pendingVisualCoins = 3);
-    Provider.of<CoinProvider>(context, listen: false)
-        .addCoins(3, isWinner: false, instant: true);
+  Future<void> _showSuccessDialog() async {
+    final bool isOnline = await hasInternetConnection();
+    if (!mounted) return;
+
+    final int rewardCoins = isOnline ? 3 : 0;
+    setState(() => _pendingVisualCoins = rewardCoins);
+
+    if (isOnline) {
+      Provider.of<CoinProvider>(context, listen: false)
+          .addCoins(3, isWinner: false, instant: true);
+      DailyService().updateTaskProgress(
+        taskKey: 'win_wordix',
+        increment: 1,
+        gameName: 'Wordix',
+        showSnackbar: false,
+      );
+    } else {
+      Fluttertoast.showToast(
+        msg: "Offline mode: No coins or daily progress earned.",
+      );
+    }
+
     Provider.of<GameLevelProvider>(context, listen: false)
         .updateGameLevel(level + 1, gridSize);
-    DailyService().updateTaskProgress(
-      taskKey: 'win_wordix',
-      increment: 1,
-      gameName: 'Wordix',
-      showSnackbar: false,
-    );
 
     Navigator.push(
       context,
@@ -1385,13 +1393,15 @@ class WordSearchPageState extends State<WordSearchPage>
           isRewardAd: false,
           onAdComplete: () {
             if (!mounted) return;
-            DailyService().notifyIfCompleted('win_wordix');
+            if (isOnline) {
+              DailyService().notifyIfCompleted('win_wordix');
+            }
             Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (context) => SuccessScreen(
                   level: level,
-                  coin: 3,
+                  coin: rewardCoins,
                   gridSize: gridSize,
                   alreadyCredited: true,
                   onNextLevel: () => Navigator.pushReplacement(
