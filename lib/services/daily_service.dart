@@ -491,10 +491,17 @@ class DailyService {
         };
       }
     } catch (e) {
-      debugPrint('DailyService: claimStreak error: $e. Using local fallback.');
+      debugPrint('DailyService: claimStreak error: $e');
+      return {
+        'success': false,
+        'message': 'Network error. Please check your internet and try again.',
+      };
     }
 
-    return _claimStreakLocally(prefs, userId, todayStr, day: day);
+    return {
+      'success': false,
+      'message': 'Unable to claim reward. Please try again.',
+    };
   }
 
   Future<Map<String, dynamic>> _claimStreakLocally(
