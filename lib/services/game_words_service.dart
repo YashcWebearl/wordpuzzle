@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -62,14 +63,17 @@ class GameWordsService {
 
   void _parseAndStore(dynamic rawData) {
     if (rawData is! Map) return;
+    final random = Random();
     final parsed = <String, List<Map<String, dynamic>>>{};
     for (final key in ['wordix', 'crossword', 'scramble', 'balloon']) {
       final list = rawData[key];
       if (list is List) {
-        parsed[key] = list
+        final items = list
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
+        items.shuffle(random);
+        parsed[key] = items;
       }
     }
     if (parsed.isNotEmpty) {
@@ -77,11 +81,23 @@ class GameWordsService {
     }
   }
 
+  /// Tracks the current deck index per sub-game so items play in random order
+  /// without repeating until the full list has been used.
+  final Map<String, int> _deckCursor = {};
+
   Map<String, dynamic>? getLevelData(String subGame, int level) {
     final list = _cachedData[subGame];
     if (list == null || list.isEmpty) return null;
-    final index = (level - 1) % list.length;
-    return list[index < 0 ? 0 : index];
+
+    final cursor = _deckCursor[subGame] ?? 0;
+    if (cursor >= list.length) {
+      list.shuffle(Random());
+      _deckCursor[subGame] = 1;
+      return list[0];
+    }
+
+    _deckCursor[subGame] = cursor + 1;
+    return list[cursor];
   }
 
   List<Map<String, dynamic>> getAllLevels(String subGame) {

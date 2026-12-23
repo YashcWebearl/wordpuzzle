@@ -10,6 +10,7 @@ class BalloonSuccessScreen extends StatelessWidget {
   final int level;
   final int coinsEarned;
   final bool isWin;
+  final String? loseReason;
   final String word;
   final int balloonsLeft;
   final bool alreadyCredited;
@@ -19,6 +20,7 @@ class BalloonSuccessScreen extends StatelessWidget {
     required this.level,
     this.coinsEarned = 3,
     this.isWin = true,
+    this.loseReason,
     this.word = '',
     this.balloonsLeft = 5,
     this.alreadyCredited = false,
@@ -28,8 +30,9 @@ class BalloonSuccessScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return CommonGameSuccessScreen(
       level: level,
-      coinsEarned: isWin ? coinsEarned : 0,
+      coinsEarned: coinsEarned,
       isWin: isWin,
+      loseReason: loseReason,
       alreadyCredited: alreadyCredited,
       background: const BalloonSkyBackground(),
       primaryColor: const Color(0xFFFF9100),

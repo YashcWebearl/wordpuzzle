@@ -9,6 +9,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:word_puzzle/db/prefs.dart';
 import 'package:word_puzzle/services/daily_service.dart';
+import 'package:word_puzzle/services/game_reward_config_service.dart';
+import 'package:word_puzzle/services/leaderboard_service.dart';
 import 'package:word_puzzle/view/ad_show.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
 import 'package:word_puzzle/widget/checkinternet.dart';
@@ -358,7 +360,11 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
     HapticFeedback.heavyImpact();
 
     final bool isOnline = await hasInternetConnection();
-    final int rewardCoins = isOnline ? 3 : 0;
+    final int rewardCoins = isOnline
+        ? GameRewardConfigService.instance.calculateBalloonWinCoins(
+            charactersFound: _revealedSlotIndices.length,
+          )
+        : 0;
 
     // Credit coins and save level immediately before delay/Ad so early exit never loses progress
     if (mounted) {
@@ -366,7 +372,14 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
     }
     if (isOnline) {
       Provider.of<CoinProvider>(context, listen: false)
-          .addCoins(3, isWinner: false, instant: true);
+          .addCoins(rewardCoins, isWinner: false, instant: true);
+      final int winScore = _revealedSlotIndices.length *
+          GameRewardConfigService.instance.config.balloonRescue
+              .ruleValue('characterFound', defaultValue: 10);
+      LeaderboardService.instance.submitScore(
+        gameKey: 'balloon_rescue',
+        score: winScore,
+      );
       DailyService().updateTaskProgress(
         taskKey: 'win_balloon',
         gameName: 'balloon',
@@ -400,6 +413,7 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
                   builder: (_) => BalloonSuccessScreen(
                     isWin: true,
                     level: widget.level,
+                    coinsEarned: rewardCoins,
                     word: _puzzle.word,
                     balloonsLeft: _balloonsRemaining,
                     alreadyCredited: true,
@@ -452,7 +466,60 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
     });
   }
 
-  void _showGameOverDialog() {
+  Future<void> _showGameOverDialog() async {
+    final bool isOnline = await hasInternetConnection();
+    if (!mounted) return;
+    final int loseCoins = isOnline
+        ? GameRewardConfigService.instance.getLoseCoins(
+            gameName: 'balloon_rescue',
+            rule: GameRewardConfigService.instance.config.balloonRescue,
+          )
+        : 0;
+
+    if (isOnline) {
+      if (loseCoins > 0) {
+        Provider.of<CoinProvider>(context, listen: false)
+            .addCoins(loseCoins, isWinner: false, instant: true);
+      }
+      final int loseScore = _revealedSlotIndices.length *
+          GameRewardConfigService.instance.config.balloonRescue
+              .ruleValue('characterFound', defaultValue: 10);
+      LeaderboardService.instance.submitScore(
+        gameKey: 'balloon_rescue',
+        score: loseScore,
+      );
+    } else {
+      Fluttertoast.showToast(
+        msg: "Offline mode: No coins or score saved.",
+      );
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AdPlaybackPage(
+          isRewardAd: false,
+          onAdComplete: () {
+            if (!mounted) return;
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => BalloonSuccessScreen(
+                  isWin: false,
+                  loseReason: 'ALL BALLOONS POPPED!',
+                  level: widget.level,
+                  coinsEarned: loseCoins,
+                  word: _puzzle.word,
+                  balloonsLeft: 0,
+                  alreadyCredited: true,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    return;
     bool isRetrying = false;
 
     showDialog(
@@ -476,8 +543,28 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
               width: double.infinity,
               onPressed: isRetrying
                   ? null
-                  : () {
+                  : () async {
                       Navigator.pop(dialogContext);
+                      final bool isOnline = await hasInternetConnection();
+                      if (!mounted) return;
+                      final int loseCoins = isOnline
+                          ? GameRewardConfigService.instance.getLoseCoins(
+                              gameName: 'balloon_rescue',
+                              rule: GameRewardConfigService
+                                  .instance.config.balloonRescue,
+                            )
+                          : 0;
+                      if (isOnline && loseCoins > 0) {
+                        Provider.of<CoinProvider>(context, listen: false)
+                            .addCoins(loseCoins, isWinner: false, instant: true);
+                        final int loseScore = _revealedSlotIndices.length *
+                            GameRewardConfigService.instance.config.balloonRescue
+                                .ruleValue('characterFound', defaultValue: 10);
+                        LeaderboardService.instance.submitScore(
+                          gameKey: 'balloon_rescue',
+                          score: loseScore,
+                        );
+                      }
                       Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -491,6 +578,7 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
                                   builder: (_) => BalloonSuccessScreen(
                                     isWin: false,
                                     level: widget.level,
+                                    coinsEarned: loseCoins,
                                     word: _puzzle.word,
                                     balloonsLeft: 0,
                                     alreadyCredited: true,
@@ -533,6 +621,16 @@ class _BalloonGameScreenState extends State<BalloonGameScreen>
                           _showInsufficientCoinsDialog();
                           return;
                         }
+
+                        // Submit partial score only (no loseCoins on Retry)
+                        final int retryScore = _revealedSlotIndices.length *
+                            GameRewardConfigService
+                                .instance.config.balloonRescue
+                                .ruleValue('characterFound', defaultValue: 10);
+                        LeaderboardService.instance.submitScore(
+                          gameKey: 'balloon_rescue',
+                          score: retryScore,
+                        );
 
                         await Future.delayed(const Duration(milliseconds: 350));
                         await coinProvider.undoCoins(4);

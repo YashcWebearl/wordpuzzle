@@ -10,6 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:word_puzzle/view/ad_show.dart';
+import 'package:word_puzzle/view/leaderboard_screen.dart';
 import 'package:word_puzzle/view/welcome_screen.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
 import 'package:word_puzzle/widget/coin_container.dart';
@@ -1445,10 +1446,66 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
             ),
           ),
 
-          // Coins Display on right (Settings icon removed)
-          CoinBalanceWidget(
-            key: _topCoinKey,
-            pendingVisualCoins: _pendingVisualCoins,
+          // Trophy / Leaderboard + Coins Display on right (responsive for narrow screens)
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GestureDetector(
+                      onTap: () {
+                        AudioHelper().playButtonSound();
+                        HapticFeedback.lightImpact();
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const LeaderboardScreen(),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        margin: const EdgeInsets.only(right: 8),
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFFFD700), Color(0xFFFF9800)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.65),
+                            width: 1.2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFFFD700)
+                                  .withValues(alpha: 0.35),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.emoji_events_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                    CoinBalanceWidget(
+                      key: _topCoinKey,
+                      pendingVisualCoins: _pendingVisualCoins,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -1604,6 +1661,31 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                     child: ListView(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       children: [
+                        // Leaderboard Shortcut (matches Sound Effects & Sign Out card style)
+                        _buildDrawerTile(
+                          icon: Icons.emoji_events_rounded,
+                          iconColor: const Color(0xFFFFD700),
+                          title: 'Leaderboard',
+                          subtitle: 'Check global rankings',
+                          trailing: const Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            color: Color(0xFFFFD700),
+                            size: 16,
+                          ),
+                          onTap: () {
+                            AudioHelper().playButtonSound();
+                            HapticFeedback.lightImpact();
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const LeaderboardScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 10),
+
                         // Sound Effects Switch
                         LayoutBuilder(
                           builder: (context, constraints) {
@@ -2004,16 +2086,14 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(isCompact ? 26 : 28),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  game.cardGradient[0].withValues(alpha: 0.88),
-                  game.cardGradient[1].withValues(alpha: 0.82),
-                  game.cardGradient[2].withValues(alpha: 0.88),
-                ],
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                game.cardGradient[0].withValues(alpha: 0.94),
+                game.cardGradient[1].withValues(alpha: 0.90),
+                game.cardGradient[2].withValues(alpha: 0.94),
+              ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -2052,7 +2132,8 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                     builder: (context, cardConstraints) {
                       final bool isShortCard =
                           isCompact || cardConstraints.maxHeight < 460;
-                      final double heroSize = isShortCard ? 88 : 130;
+                      final double heroSize =
+                          (cardConstraints.maxHeight * 0.28).clamp(64.0, 165.0);
 
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2239,7 +2320,6 @@ class _GameSelectionScreenState extends State<GameSelectionScreen>
                 ),
               ],
             ),
-          ),
         ),
       ),
     );

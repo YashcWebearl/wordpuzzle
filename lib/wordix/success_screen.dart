@@ -12,6 +12,7 @@ class SuccessScreen extends StatelessWidget {
   final int? coin;
   final int gridSize;
   final bool isWin;
+  final String? loseReason;
   final VoidCallback onNextLevel;
   final VoidCallback onBackToLevels;
   final bool alreadyCredited;
@@ -22,6 +23,7 @@ class SuccessScreen extends StatelessWidget {
     this.coin,
     required this.gridSize,
     this.isWin = true,
+    this.loseReason,
     required this.onNextLevel,
     required this.onBackToLevels,
     this.alreadyCredited = false,
@@ -31,8 +33,9 @@ class SuccessScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return CommonGameSuccessScreen(
       level: level,
-      coinsEarned: isWin ? (coin ?? 3) : 0,
+      coinsEarned: coin ?? 0,
       isWin: isWin,
+      loseReason: loseReason,
       alreadyCredited: alreadyCredited,
       background: Stack(
         fit: StackFit.expand,

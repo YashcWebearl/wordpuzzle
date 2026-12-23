@@ -28,6 +28,7 @@ class CommonGameSuccessScreen extends StatefulWidget {
   final Future<void> Function() onNextLevel;
   final VoidCallback onHome;
   final String? customSubTitle;
+  final String? loseReason;
   final int requiredCoins;
   final bool alreadyCredited;
 
@@ -44,6 +45,7 @@ class CommonGameSuccessScreen extends StatefulWidget {
     required this.onNextLevel,
     required this.onHome,
     this.customSubTitle,
+    this.loseReason,
     this.requiredCoins = 4,
     this.alreadyCredited = false,
   });
@@ -111,7 +113,7 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
     if (widget.alreadyCredited) {
       _coinsAwarded = true;
     }
-    if (widget.isWin && widget.coinsEarned > 0) {
+    if (widget.coinsEarned > 0) {
       _pendingVisualCoins = widget.coinsEarned;
       if (!widget.alreadyCredited) {
         _ensureCoinsAwarded(animated: false);
@@ -126,6 +128,10 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
     // Sound and Coin animation
     if (widget.isWin) {
       AudioHelper().playWinnerSound();
+    } else {
+      AudioHelper().playNotFoundSound();
+    }
+    if (widget.coinsEarned > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Future.delayed(const Duration(milliseconds: 400), () {
           if (mounted && !_hasTriggeredFlyAnim) {
@@ -133,8 +139,6 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
           }
         });
       });
-    } else {
-      AudioHelper().playNotFoundSound();
     }
   }
 
@@ -144,7 +148,7 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
       return;
     }
     _coinsAwarded = true;
-    if (widget.isWin && widget.coinsEarned > 0) {
+    if (widget.coinsEarned > 0) {
       try {
         final coinProvider = Provider.of<CoinProvider>(context, listen: false);
         coinProvider.addCoins(
@@ -153,7 +157,7 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
           instant: !animated,
         );
         debugPrint(
-            "🪙 [CommonGameSuccessScreen] Awarded ${widget.coinsEarned} coins for win! (animated: $animated) New balance: ${coinProvider.coins}");
+            "🪙 [CommonGameSuccessScreen] Awarded ${widget.coinsEarned} coins! (isWin: ${widget.isWin}, animated: $animated) New balance: ${coinProvider.coins}");
       } catch (e) {
         debugPrint("Error awarding coins: $e");
       }
@@ -745,7 +749,8 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
                                               Text(
                                                 widget.isWin
                                                     ? 'LEVEL ${widget.level} COMPLETE'
-                                                    : 'LEVEL ${widget.level} INCOMPLETE',
+                                                    : (widget.loseReason ??
+                                                        'LEVEL ${widget.level} INCOMPLETE'),
                                                 maxLines: 1,
                                                 style: GoogleFonts.fredoka(
                                                   fontSize:
@@ -870,7 +875,7 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
                                           height:
                                               isShort ? 12 : (isCompactH ? 16 : 22)),
 
-                                      // Reward Badge (+X COINS on win, 0 COINS on loss)
+                                      // Reward Badge (+X COINS whenever coinsEarned > 0)
                                       AnimatedBuilder(
                                         animation: _bounceAnimation,
                                         builder: (context, child) {
@@ -890,21 +895,23 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
                                             borderRadius:
                                                 BorderRadius.circular(24),
                                             border: Border.all(
-                                              color: widget.isWin
+                                              color: widget.coinsEarned > 0
                                                   ? const Color(0xFFFFD700)
                                                   : Colors.white24,
                                               width: 2.5,
                                             ),
                                             boxShadow: [
                                               BoxShadow(
-                                                color: (widget.isWin
+                                                color: (widget.coinsEarned > 0
                                                         ? const Color(
                                                             0xFFFFD700)
                                                         : Colors.black)
                                                     .withValues(
-                                                        alpha: widget.isWin
-                                                            ? 0.35
-                                                            : 0.2),
+                                                        alpha:
+                                                            widget.coinsEarned >
+                                                                    0
+                                                                ? 0.35
+                                                                : 0.2),
                                                 blurRadius: 20,
                                                 offset: const Offset(0, 8),
                                               ),
@@ -915,8 +922,7 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                if (widget.isWin &&
-                                                    widget.coinsEarned > 0)
+                                                if (widget.coinsEarned > 0)
                                                   Icon(
                                                     Icons.add_rounded,
                                                     color:
@@ -924,19 +930,18 @@ class _CommonGameSuccessScreenState extends State<CommonGameSuccessScreen>
                                                     size: isNarrow ? 20 : 24,
                                                   ),
                                                 Text(
-                                                  widget.isWin
-                                                      ? '${widget.coinsEarned} COINS'
-                                                      : '0 COINS',
+                                                  '${widget.coinsEarned} COINS',
                                                   maxLines: 1,
                                                   style: GoogleFonts.fredoka(
                                                     fontSize: isShort
                                                         ? 21
                                                         : (isNarrow ? 23 : 26),
                                                     fontWeight: FontWeight.w900,
-                                                    color: widget.isWin
-                                                        ? const Color(
-                                                            0xFFFFD700)
-                                                        : Colors.white70,
+                                                    color:
+                                                        widget.coinsEarned > 0
+                                                            ? const Color(
+                                                                0xFFFFD700)
+                                                            : Colors.white70,
                                                     letterSpacing: 1,
                                                   ),
                                                 ),

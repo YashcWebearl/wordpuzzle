@@ -21,6 +21,8 @@ import 'package:word_puzzle/widget/sound.dart';
 import 'package:word_puzzle/widget/word_highliter.dart';
 import 'package:word_puzzle/view/ad_show.dart';
 import 'package:word_puzzle/services/daily_service.dart';
+import 'package:word_puzzle/services/game_reward_config_service.dart';
+import 'package:word_puzzle/services/leaderboard_service.dart';
 import 'package:word_puzzle/widget/get_level.dart';
 
 class _FlyingLetterInfo {
@@ -1365,12 +1367,25 @@ class WordSearchPageState extends State<WordSearchPage>
     final bool isOnline = await hasInternetConnection();
     if (!mounted) return;
 
-    final int rewardCoins = isOnline ? 3 : 0;
+    final int rewardCoins = isOnline
+        ? GameRewardConfigService.instance.calculateWordWinCoins(
+            gameName: 'wordix',
+            rule: GameRewardConfigService.instance.config.wordix,
+            wordsCount: _currentWords.length,
+          )
+        : 0;
     setState(() => _pendingVisualCoins = rewardCoins);
 
     if (isOnline) {
       Provider.of<CoinProvider>(context, listen: false)
-          .addCoins(3, isWinner: false, instant: true);
+          .addCoins(rewardCoins, isWinner: false, instant: true);
+      final int winScore = _currentWords.length *
+          GameRewardConfigService.instance.config.wordix
+              .ruleValue('wordComplete', defaultValue: 10);
+      LeaderboardService.instance.submitScore(
+        gameKey: 'wordix',
+        score: winScore,
+      );
       DailyService().updateTaskProgress(
         taskKey: 'win_wordix',
         increment: 1,
@@ -1485,12 +1500,78 @@ class WordSearchPageState extends State<WordSearchPage>
   //     ),
   //   ).then((_) => _isDialogShowing = false);
   // }
-  void _showGameOverDialog({required String reason}) {
+  Future<void> _showGameOverDialog({required String reason}) async {
     if (_isDialogShowing) return;
     _isDialogShowing = true;
     _timer?.cancel();
     _hintTimer?.cancel();
     AudioHelper().stopLastSecond();
+
+    final String reasonLabel =
+        reason == 'time' ? "TIME'S UP!" : 'OUT OF MOVES!';
+
+    final bool isOnline = await hasInternetConnection();
+    if (!mounted) return;
+    final int loseCoins = isOnline
+        ? GameRewardConfigService.instance.getLoseCoins(
+            gameName: 'wordix',
+            rule: GameRewardConfigService.instance.config.wordix,
+          )
+        : 0;
+
+    if (isOnline) {
+      if (loseCoins > 0) {
+        Provider.of<CoinProvider>(context, listen: false)
+            .addCoins(loseCoins, isWinner: false, instant: true);
+      }
+      final int loseScore = _struckWords.length *
+          GameRewardConfigService.instance.config.wordix
+              .ruleValue('wordComplete', defaultValue: 10);
+      LeaderboardService.instance.submitScore(
+        gameKey: 'wordix',
+        score: loseScore,
+      );
+    } else {
+      Fluttertoast.showToast(
+        msg: "Offline mode: No coins or score saved.",
+      );
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AdPlaybackPage(
+          isRewardAd: false,
+          onAdComplete: () {
+            if (!mounted) return;
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (context) => SuccessScreen(
+                  level: level,
+                  coin: loseCoins,
+                  isWin: false,
+                  loseReason: reasonLabel,
+                  gridSize: gridSize,
+                  alreadyCredited: true,
+                  onNextLevel: () => Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => WordSearchPage(
+                        initialLevel: level,
+                        gridSize: gridSize,
+                      ),
+                    ),
+                  ),
+                  onBackToLevels: () => Navigator.pop(context),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    return;
     bool isRetrying = false;
 
     showDialog(
@@ -1514,8 +1595,29 @@ class WordSearchPageState extends State<WordSearchPage>
               width: double.infinity,
               onPressed: isRetrying
                   ? null
-                  : () {
+                  : () async {
                       Navigator.pop(dialogContext);
+                      final bool isOnline = await hasInternetConnection();
+                      if (!mounted) return;
+                      final int loseCoins = isOnline
+                          ? GameRewardConfigService.instance.getLoseCoins(
+                              gameName: 'wordix',
+                              rule: GameRewardConfigService
+                                  .instance.config.wordix,
+                            )
+                          : 0;
+                      if (isOnline && loseCoins > 0) {
+                        Provider.of<CoinProvider>(context, listen: false)
+                            .addCoins(loseCoins,
+                                isWinner: false, instant: true);
+                        final int loseScore = _struckWords.length *
+                            GameRewardConfigService.instance.config.wordix
+                                .ruleValue('wordComplete', defaultValue: 10);
+                        LeaderboardService.instance.submitScore(
+                          gameKey: 'wordix',
+                          score: loseScore,
+                        );
+                      }
                       Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -1528,7 +1630,7 @@ class WordSearchPageState extends State<WordSearchPage>
                                 MaterialPageRoute(
                                   builder: (context) => SuccessScreen(
                                     level: level,
-                                    coin: 0,
+                                    coin: loseCoins,
                                     isWin: false,
                                     gridSize: gridSize,
                                     alreadyCredited: true,
@@ -1583,6 +1685,15 @@ class WordSearchPageState extends State<WordSearchPage>
                           _showInsufficientCoinsDialog();
                           return;
                         }
+
+                        // Submit partial score only (no loseCoins on Retry)
+                        final int retryScore = _struckWords.length *
+                            GameRewardConfigService.instance.config.wordix
+                                .ruleValue('wordComplete', defaultValue: 10);
+                        LeaderboardService.instance.submitScore(
+                          gameKey: 'wordix',
+                          score: retryScore,
+                        );
 
                         await Future.delayed(const Duration(milliseconds: 350));
                         await coinProvider.undoCoins(4);
@@ -2067,7 +2178,7 @@ class WordSearchPageState extends State<WordSearchPage>
                                   : (isNarrow ? 66.0 : 72.0);
 
                               return SingleChildScrollView(
-                                physics: const BouncingScrollPhysics(),
+                                physics: const NeverScrollableScrollPhysics(),
                                 child: ConstrainedBox(
                                   constraints: BoxConstraints(
                                     minHeight: bodyConstraints.maxHeight,

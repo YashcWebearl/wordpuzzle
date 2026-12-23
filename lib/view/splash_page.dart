@@ -18,6 +18,7 @@ import '../crossword/crossword_level_service.dart';
 import '../scramble/scramble_level_service.dart';
 import '../balloon_rescue/balloon_level_service.dart';
 import '../services/daily_service.dart';
+import '../services/game_reward_config_service.dart';
 import '../services/game_words_service.dart';
 import '../services/in_app_update_service.dart';
 import '../widget/base_url.dart';
@@ -52,6 +53,9 @@ class _SplashPageState extends State<SplashPage>
 
     // Check for Google Play Store In-App Updates (Official Play Core API)
     InAppUpdateService().checkForUpdate();
+
+    // Fetch latest Wordix Hub reward config (5s timeout, cached offline fallback)
+    GameRewardConfigService.instance.fetchConfig();
 
     _startLoading();
   }

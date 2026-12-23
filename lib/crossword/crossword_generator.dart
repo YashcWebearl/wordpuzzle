@@ -365,17 +365,14 @@ class CrosswordLevelGenerator {
   /// Core entry point: returns guaranteed-valid, non-colliding level data for ANY level (1..∞)
   static CrosswordLevelData getLevelData(int level) {
     final int safeLevel = level < 1 ? 1 : level;
-    if (_cache.containsKey(safeLevel)) {
-      return _cache[safeLevel]!;
-    }
 
-    // Select tier based on level progress
+    // Select tier based on level progress (pulls fresh shuffled words each time)
     final Map<String, dynamic> base = _selectBaseForLevel(safeLevel);
     final List<String> letters = List<String>.from(base["letters"]);
     final List<String> words = List<String>.from(base["words"]);
 
-    // Deterministically shuffle wheel order so letter wheel looks clean and varied
-    final random = math.Random(safeLevel * 101 + 43);
+    // Shuffle wheel order randomly on each load/replay
+    final random = math.Random();
     final shuffledWheel = List<String>.from(letters)..shuffle(random);
 
     // Solve crossword placement dynamically with zero collision & zero illegal adjacency

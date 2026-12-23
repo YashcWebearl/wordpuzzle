@@ -15,6 +15,8 @@ import 'package:word_puzzle/widget/hint_button.dart';
 import 'package:word_puzzle/widget/coin_container.dart';
 import 'package:word_puzzle/widget/coin_service.dart';
 import 'package:word_puzzle/services/daily_service.dart';
+import 'package:word_puzzle/services/game_reward_config_service.dart';
+import 'package:word_puzzle/services/leaderboard_service.dart';
 import 'crossword_audio.dart';
 import 'crossword_background.dart';
 import 'crossword_generator.dart';
@@ -575,9 +577,64 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
     _showGameOverDialog(reason: reason);
   }
 
-  void _showGameOverDialog({required String reason}) {
+  Future<void> _showGameOverDialog({required String reason}) async {
     if (_isGameOverDialogShowing) return;
     _isGameOverDialogShowing = true;
+
+    final String reasonLabel =
+        reason == 'time' ? "TIME'S UP!" : 'OUT OF MOVES!';
+
+    final bool isOnline = await hasInternetConnection();
+    if (!mounted) return;
+    final int loseCoins = isOnline
+        ? GameRewardConfigService.instance.getLoseCoins(
+            gameName: 'crossword',
+            rule: GameRewardConfigService.instance.config.crossword,
+          )
+        : 0;
+
+    if (isOnline) {
+      if (loseCoins > 0) {
+        Provider.of<CoinProvider>(context, listen: false)
+            .addCoins(loseCoins, isWinner: false, instant: true);
+      }
+      final int loseScore = _foundWords.length *
+          GameRewardConfigService.instance.config.crossword
+              .ruleValue('wordComplete', defaultValue: 10);
+      LeaderboardService.instance.submitScore(
+        gameKey: 'crossword',
+        score: loseScore,
+      );
+    } else {
+      Fluttertoast.showToast(
+        msg: "Offline mode: No coins or score saved.",
+      );
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AdPlaybackPage(
+          isRewardAd: false,
+          onAdComplete: () {
+            if (!mounted) return;
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => CrosswordSuccessScreen(
+                  level: widget.level,
+                  isWin: false,
+                  loseReason: reasonLabel,
+                  coinsEarned: loseCoins,
+                  alreadyCredited: true,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    return;
     bool isRetrying = false;
 
     showDialog(
@@ -601,8 +658,27 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
               width: double.infinity,
               onPressed: isRetrying
                   ? null
-                  : () {
+                  : () async {
                       Navigator.pop(dialogContext);
+                      final bool isOnline = await hasInternetConnection();
+                      if (!mounted) return;
+                      final int loseCoins = isOnline
+                          ? GameRewardConfigService.instance.getLoseCoins(
+                              gameName: 'crossword',
+                              rule: GameRewardConfigService.instance.config.crossword,
+                            )
+                          : 0;
+                      if (isOnline && loseCoins > 0) {
+                        Provider.of<CoinProvider>(context, listen: false)
+                            .addCoins(loseCoins, isWinner: false, instant: true);
+                        final int loseScore = _foundWords.length *
+                            GameRewardConfigService.instance.config.crossword
+                                .ruleValue('wordComplete', defaultValue: 10);
+                        LeaderboardService.instance.submitScore(
+                          gameKey: 'crossword',
+                          score: loseScore,
+                        );
+                      }
                       Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -616,7 +692,7 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
                                   builder: (_) => CrosswordSuccessScreen(
                                     level: widget.level,
                                     isWin: false,
-                                    coinsEarned: 0,
+                                    coinsEarned: loseCoins,
                                     alreadyCredited: true,
                                   ),
                                 ),
@@ -657,6 +733,15 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
                           _showInsufficientCoinsDialog();
                           return;
                         }
+
+                        // Submit partial score only (no loseCoins on Retry)
+                        final int retryScore = _foundWords.length *
+                            GameRewardConfigService.instance.config.crossword
+                                .ruleValue('wordComplete', defaultValue: 10);
+                        LeaderboardService.instance.submitScore(
+                          gameKey: 'crossword',
+                          score: retryScore,
+                        );
 
                         // Smooth spinner delay matching crossword_home / crossword_success
                         await Future.delayed(const Duration(milliseconds: 350));
@@ -1066,7 +1151,13 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
     final movesUsed = math.max(0, _totalMoves - _remainingMoves);
 
     final bool isOnline = await hasInternetConnection();
-    final int rewardCoins = isOnline ? 3 : 0;
+    final int rewardCoins = isOnline
+        ? GameRewardConfigService.instance.calculateWordWinCoins(
+            gameName: 'crossword',
+            rule: GameRewardConfigService.instance.config.crossword,
+            wordsCount: _foundWords.length,
+          )
+        : 0;
 
     // Credit coins and save level immediately before delay/Ad so early exit never loses progress
     if (mounted) {
@@ -1074,7 +1165,14 @@ class _CrosswordGameScreenState extends State<CrosswordGameScreen>
     }
     if (isOnline) {
       Provider.of<CoinProvider>(context, listen: false)
-          .addCoins(3, isWinner: false, instant: true);
+          .addCoins(rewardCoins, isWinner: false, instant: true);
+      final int winScore = _foundWords.length *
+          GameRewardConfigService.instance.config.crossword
+              .ruleValue('wordComplete', defaultValue: 10);
+      LeaderboardService.instance.submitScore(
+        gameKey: 'crossword',
+        score: winScore,
+      );
       DailyService().updateTaskProgress(
         taskKey: 'win_crossword',
         increment: 1,

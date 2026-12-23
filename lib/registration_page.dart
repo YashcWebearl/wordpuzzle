@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:word_puzzle/view/game_selection_screen.dart';
+import 'package:word_puzzle/view/google_signIn.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
 import 'package:word_puzzle/widget/bg_container.dart';
 import 'package:word_puzzle/widget/checkinternet.dart';
@@ -598,7 +599,15 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                                             ),
                                           ),
                                           GestureDetector(
-                                            onTap: () => Navigator.pop(context),
+                                            onTap: () {
+                                              Navigator.pushReplacement(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (context) =>
+                                                      const LoginScreen(),
+                                                ),
+                                              );
+                                            },
                                             child: const Text(
                                               'Login',
                                               style: TextStyle(

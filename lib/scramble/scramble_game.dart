@@ -9,6 +9,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:word_puzzle/db/prefs.dart';
 import 'package:word_puzzle/services/daily_service.dart';
+import 'package:word_puzzle/services/game_reward_config_service.dart';
+import 'package:word_puzzle/services/leaderboard_service.dart';
 import 'package:word_puzzle/view/ad_show.dart';
 import 'package:word_puzzle/widget/app_3d_button.dart';
 import 'package:word_puzzle/widget/checkinternet.dart';
@@ -303,9 +305,66 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
     _showGameOverDialog(reason: reason);
   }
 
-  void _showGameOverDialog({required String reason}) {
+  Future<void> _showGameOverDialog({required String reason}) async {
     if (_isGameOverDialogShowing) return;
     _isGameOverDialogShowing = true;
+
+    final String reasonLabel =
+        reason == 'time' ? "TIME'S UP!" : 'OUT OF MOVES!';
+    final int movesUsed = math.max(0, _totalMoves - _remainingMoves);
+
+    final bool isOnline = await hasInternetConnection();
+    if (!mounted) return;
+    final int loseCoins = isOnline
+        ? GameRewardConfigService.instance.getLoseCoins(
+            gameName: 'scramble',
+            rule: GameRewardConfigService.instance.config.scramble,
+          )
+        : 0;
+
+    if (isOnline) {
+      if (loseCoins > 0) {
+        Provider.of<CoinProvider>(context, listen: false)
+            .addCoins(loseCoins, isWinner: false, instant: true);
+      }
+      final int loseScore = _solvedWords.length *
+          GameRewardConfigService.instance.config.scramble
+              .ruleValue('wordComplete', defaultValue: 10);
+      LeaderboardService.instance.submitScore(
+        gameKey: 'scramble',
+        score: loseScore,
+      );
+    } else {
+      Fluttertoast.showToast(
+        msg: "Offline mode: No coins or score saved.",
+      );
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AdPlaybackPage(
+          isRewardAd: false,
+          onAdComplete: () {
+            if (!mounted) return;
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ScrambleSuccessScreen(
+                  level: widget.level,
+                  isWin: false,
+                  loseReason: reasonLabel,
+                  coinsEarned: loseCoins,
+                  movesUsed: movesUsed,
+                  alreadyCredited: true,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    return;
     bool isRetrying = false;
 
     showDialog(
@@ -329,10 +388,30 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
               width: double.infinity,
               onPressed: isRetrying
                   ? null
-                  : () {
+                  : () async {
                       Navigator.pop(dialogContext);
                       final movesUsed =
                           math.max(0, _totalMoves - _remainingMoves);
+                      final bool isOnline = await hasInternetConnection();
+                      if (!mounted) return;
+                      final int loseCoins = isOnline
+                          ? GameRewardConfigService.instance.getLoseCoins(
+                              gameName: 'scramble',
+                              rule: GameRewardConfigService
+                                  .instance.config.scramble,
+                            )
+                          : 0;
+                      if (isOnline && loseCoins > 0) {
+                        Provider.of<CoinProvider>(context, listen: false)
+                            .addCoins(loseCoins, isWinner: false, instant: true);
+                        final int loseScore = _solvedWords.length *
+                            GameRewardConfigService.instance.config.scramble
+                                .ruleValue('wordComplete', defaultValue: 10);
+                        LeaderboardService.instance.submitScore(
+                          gameKey: 'scramble',
+                          score: loseScore,
+                        );
+                      }
                       Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -346,7 +425,7 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
                                   builder: (_) => ScrambleSuccessScreen(
                                     level: widget.level,
                                     isWin: false,
-                                    coinsEarned: 0,
+                                    coinsEarned: loseCoins,
                                     movesUsed: movesUsed,
                                     alreadyCredited: true,
                                   ),
@@ -388,6 +467,15 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
                           _showInsufficientCoinsDialog();
                           return;
                         }
+
+                        // Submit partial score only (no loseCoins on Retry)
+                        final int retryScore = _solvedWords.length *
+                            GameRewardConfigService.instance.config.scramble
+                                .ruleValue('wordComplete', defaultValue: 10);
+                        LeaderboardService.instance.submitScore(
+                          gameKey: 'scramble',
+                          score: retryScore,
+                        );
 
                         // Smooth spinner delay matching Crossword & Wordix so circular indicator is visible
                         await Future.delayed(const Duration(milliseconds: 350));
@@ -818,7 +906,13 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
       final movesUsed = math.max(0, _totalMoves - _remainingMoves);
 
       final bool isOnline = await hasInternetConnection();
-      final int rewardCoins = isOnline ? 3 : 0;
+      final int rewardCoins = isOnline
+          ? GameRewardConfigService.instance.calculateWordWinCoins(
+              gameName: 'scramble',
+              rule: GameRewardConfigService.instance.config.scramble,
+              wordsCount: _solvedWords.length,
+            )
+          : 0;
 
       // Credit coins and save level immediately before delay/Ad so early exit never loses progress
       if (mounted) {
@@ -826,7 +920,14 @@ class _ScrambleGameScreenState extends State<ScrambleGameScreen>
       }
       if (isOnline) {
         Provider.of<CoinProvider>(context, listen: false)
-            .addCoins(3, isWinner: false, instant: true);
+            .addCoins(rewardCoins, isWinner: false, instant: true);
+        final int winScore = _solvedWords.length *
+            GameRewardConfigService.instance.config.scramble
+                .ruleValue('wordComplete', defaultValue: 10);
+        LeaderboardService.instance.submitScore(
+          gameKey: 'scramble',
+          score: winScore,
+        );
         DailyService().updateTaskProgress(
           taskKey: 'win_scramble',
           gameName: 'scramble',

@@ -10,6 +10,7 @@ class CrosswordSuccessScreen extends StatelessWidget {
   final int level;
   final int coinsEarned;
   final bool isWin;
+  final String? loseReason;
   final int movesUsed;
   final bool alreadyCredited;
 
@@ -18,6 +19,7 @@ class CrosswordSuccessScreen extends StatelessWidget {
     required this.level,
     this.coinsEarned = 3,
     this.isWin = true,
+    this.loseReason,
     this.movesUsed = 0,
     this.alreadyCredited = false,
   });
@@ -26,8 +28,9 @@ class CrosswordSuccessScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return CommonGameSuccessScreen(
       level: level,
-      coinsEarned: isWin ? coinsEarned : 0,
+      coinsEarned: coinsEarned,
       isWin: isWin,
+      loseReason: loseReason,
       alreadyCredited: alreadyCredited,
       background: const CrosswordNatureBackground(),
       primaryColor: const Color(0xFF00E676),
